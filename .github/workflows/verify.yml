@@ -2,7 +2,7 @@ name: Verify
 on: [push, pull_request, workflow_dispatch]
 jobs:
   api:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -12,16 +12,32 @@ jobs:
       - run: python -m pytest -q
         working-directory: backend
   android:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '17'
-      - uses: android-actions/setup-android@v3
-      - run: ./gradlew assembleDebug
+      # The GitHub-hosted Ubuntu image already includes the Android SDK.
+      - name: Build debug APK
         working-directory: android
+        shell: bash
+        run: |
+          set +e
+          ./gradlew --no-daemon assembleDebug --stacktrace 2>&1 | tee build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            python3 - <<'PY'
+          from pathlib import Path
+          text = Path('build.log').read_text(errors='replace')
+          lines = text.splitlines()
+          important = [line for line in lines if line.startswith(('e: ', 'e: file:', '* What went wrong:', '> Could not', '> Task :app:')) or 'error:' in line.lower()]
+          result = '\n'.join(important[-60:] + lines[-35:])[-18000:]
+          print('::error::' + result.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PY
+          fi
+          exit "$status"
       - uses: actions/upload-artifact@v4
         with:
           name: openvoice-debug-apk
