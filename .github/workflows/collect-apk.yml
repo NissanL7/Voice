@@ -1,0 +1,29 @@
+# One-time transfer of the verified build artifact into this branch. The sandbox
+# cannot reach GitHub's artifact storage endpoint directly.
+name: Collect APK
+on: push
+permissions:
+  contents: write
+  actions: read
+jobs:
+  collect:
+    if: contains(github.event.head_commit.message, '[collect-apk]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: openvoice-debug-apk
+          run-id: 47401033883
+          github-token: ${{ github.token }}
+          path: deliverables
+      - name: Add requested debug APK to this branch
+        shell: bash
+        run: |
+          mv deliverables/app-debug.apk deliverables/OpenVoice-Studio-debug.apk
+          sha256sum deliverables/OpenVoice-Studio-debug.apk
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f deliverables/OpenVoice-Studio-debug.apk
+          git commit -m 'Add debug APK built from 5036ae9'
+          git push origin "HEAD:$GITHUB_REF_NAME"
