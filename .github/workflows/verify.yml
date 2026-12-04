@@ -1,5 +1,13 @@
 name: Verify
-on: [push, pull_request, workflow_dispatch]
+on:
+  push:
+    paths:
+      - 'android/**'
+      - 'backend/**'
+      - 'deliverables/**'
+      - '.github/workflows/verify.yml'
+  pull_request:
+  workflow_dispatch:
 jobs:
   api:
     runs-on: ubuntu-24.04
