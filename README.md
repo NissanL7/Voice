@@ -2,7 +2,7 @@
 
 A self-hosted Android voice studio in progress. The Android client sends reference audio and text to a personal Python server; inference is **not** performed on the phone. The backend implements the OpenVoice V2 + MeloTTS pipeline from the official V2 notebook, not a third-party voice API.
 
-> **Status: debug build, not a verified production release.** The Android debug APK compiled on GitHub Actions, API tests pass with a stubbed engine, and WAV/MP3/M4A decoding was exercised with FFmpeg. An end-to-end English generation test passed using real OpenVoice V2 and MeloTTS on a hosted CPU runner. The APK has not been tested on a physical device; the other languages and audio quality still need validation. Do not deploy the backend as a production service without completing the checks below and an independent security review.
+> **Status: debug build, not a verified production release.** The Android debug APK compiled on GitHub Actions, API tests pass with a stubbed engine, and WAV/MP3/M4A decoding was exercised with FFmpeg. An end-to-end English generation test passed using real OpenVoice V2 and MeloTTS on a hosted CPU runner. The APK also installed and launched on an Android 15 emulator. Physical-device behavior, full Android-to-server integration, the other languages and audio quality still need validation. Do not deploy the backend as a production service without completing the checks below and an independent security review.
 
 ## What's here
 

@@ -41,7 +41,7 @@ class OpenVoiceEngine:
         model = self.models[language]
         speakers = model.hps.data.spk2id
         # Match the source embedding shipped with the official V2 checkpoints.
-        key = 'EN-US' if language == 'EN' and 'EN-US' in speakers else next(iter(speakers))
+        key = 'EN-US' if language == 'EN' and 'EN-US' in speakers else next(iter(speakers.keys()))
         embedding = self.checkpoints / 'base_speakers/ses' / (key.lower().replace('_', '-') + '.pth')
         if not embedding.is_file():
             raise RuntimeError('Missing source speaker embedding: ' + embedding.name)
