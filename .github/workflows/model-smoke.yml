@@ -24,8 +24,7 @@ jobs:
             pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23' 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a' -r backend/requirements-api.txt httpx
             python -m unidic download
             pip check
-            curl --fail --location --retry 3 https://myshell-public-repo-host.s3.amazonaws.com/openvoice/checkpoints_v2_0417.zip -o /tmp/checkpoints.zip
-            unzip -q /tmp/checkpoints.zip -d /tmp/openvoice-model
+            python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='/tmp/openvoice-model/checkpoints_v2', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
             git clone --depth 1 https://github.com/myshell-ai/OpenVoice.git /tmp/openvoice-demo
           ) 2>&1 | tee /tmp/model-setup.log
           status=${PIPESTATUS[0]}
