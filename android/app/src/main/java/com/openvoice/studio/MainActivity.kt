@@ -40,10 +40,10 @@ import java.io.File
 private val purple = Color(0xFFB9A2FF)
 private val dark = Color(0xFF0E1019)
 private val surface = Color(0xFF191C2B)
-private val theme = darkColorScheme(primary = purple, background = dark, surface = surface, secondary = Color(0xFF80C9F8))
+private val studioColors = darkColorScheme(primary = purple, background = dark, surface = surface, secondary = Color(0xFF80C9F8))
 
 class MainActivity : ComponentActivity() {
-    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme(colorScheme = theme) { StudioApp() } } }
+    override fun onCreate(savedInstanceState: Bundle?) { super.onCreate(savedInstanceState); setContent { MaterialTheme(colorScheme = studioColors) { StudioApp() } } }
     @Composable fun StudioApp(vm: StudioViewModel = viewModel()) {
         val ctx = this
         var recorder by remember { mutableStateOf<MediaRecorder?>(null) }
