@@ -4,7 +4,7 @@ jobs:
   real-inference:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model-smoke]')
     runs-on: ubuntu-22.04
-    timeout-minutes: 40
+    timeout-minutes: 60
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -45,14 +45,23 @@ jobs:
         shell: bash
         run: |
           set +e
-          python scripts/real_model_smoke.py --reference /tmp/openvoice-demo/resources/example_reference.mp3 --checkpoints /tmp/openvoice-model/checkpoints_v2 --confirm-permission 2>&1 | tee /tmp/model-smoke.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            python - <<'PY'
+          failed=0
+          for language in EN ES FR ZH JP KR; do
+            echo "Testing $language"
+            python scripts/real_model_smoke.py --reference /tmp/openvoice-demo/resources/example_reference.mp3 --checkpoints /tmp/openvoice-model/checkpoints_v2 --confirm-permission --language "$language" 2>&1 | tee "/tmp/model-smoke-$language.log"
+            status=${PIPESTATUS[0]}
+            if [ "$status" -ne 0 ]; then
+              failed=1
+              LANGUAGE="$language" python - <<'PY'
+          import os
           from pathlib import Path
-          text = '\n'.join(Path('/tmp/model-smoke.log').read_text(errors='replace').splitlines()[-80:])[-18000:]
+          language = os.environ['LANGUAGE']
+          text = '\n'.join(Path('/tmp/model-smoke-' + language + '.log').read_text(errors='replace').splitlines()[-80:])[-12000:]
           for start in range(0, len(text), 3000):
-              print('::error::' + text[start:start+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+              print('::error::' + language + ': ' + text[start:start+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
           PY
-          fi
-          exit "$status"
+            else
+              echo "::notice::$language real inference succeeded"
+            fi
+          done
+          exit "$failed"

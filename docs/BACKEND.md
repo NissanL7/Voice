@@ -48,7 +48,7 @@ checkpoints_v2/converter/checkpoint.pth
 checkpoints_v2/base_speakers/ses/*.pth
 ```
 
-The official Hugging Face checkpoint files were downloaded on the hosted runner; they are not included in this repository. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
+The official Hugging Face checkpoint files were downloaded on the hosted runner; they are not included in this repository. A real English inference test passed on that runner; validate other languages and your own hardware separately. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
 
 ## Run
 
@@ -72,10 +72,10 @@ To exercise the real API end to end on an installed backend with a recording you
 
 ```sh
 cd backend
-python scripts/real_model_smoke.py --checkpoints /absolute/path/to/checkpoints_v2 --reference /absolute/path/to/authorized-reference.wav --confirm-permission
+python scripts/real_model_smoke.py --checkpoints /absolute/path/to/checkpoints_v2 --reference /absolute/path/to/authorized-reference.wav --confirm-permission --language EN
 ```
 
-The script uses a temporary private data directory, invokes the real API and model, validates the generated WAV and removes the test files. See [API.md](API.md) for curl commands. Create a voice from an authorized recording, submit a job, poll until `completed`, download the resulting WAV, and listen to it. Check each target language. This is a real-model test only after models are installed; the included pytest suite uses a fake engine and cannot verify synthesis quality or model compatibility.
+The script uses a temporary private data directory, invokes the real API and model, validates the generated WAV and removes the test files. Set `--language` to EN, ES, FR, ZH, JP, or KR and optionally supply `--text` to test other inputs. See [API.md](API.md) for curl commands. Create a voice from an authorized recording, submit a job, poll until `completed`, download the resulting WAV, and listen to it. Check each target language. This is a real-model test only after models are installed; the included pytest suite uses a fake engine and cannot verify synthesis quality or model compatibility.
 
 ## Operational limitations
 
