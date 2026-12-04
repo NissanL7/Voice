@@ -17,7 +17,7 @@ jobs:
           (
             set -e
             sudo apt-get update -qq
-            sudo apt-get install -y -qq pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev
+            sudo apt-get install -y -qq ffmpeg pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev
             pip install 'Cython<3' wheel
             pip install av==10.0.0 --no-build-isolation
             pip install torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu
