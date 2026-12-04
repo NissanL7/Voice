@@ -23,6 +23,7 @@ jobs:
             pip install torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu
             pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23' 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a' -r backend/requirements-api.txt httpx
             python -m unidic download
+            python -m nltk.downloader averaged_perceptron_tagger_eng punkt_tab cmudict
             pip check
             python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='/tmp/openvoice-model/checkpoints_v2', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
             git clone --depth 1 https://github.com/myshell-ai/OpenVoice.git /tmp/openvoice-demo

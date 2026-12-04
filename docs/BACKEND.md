@@ -8,29 +8,39 @@ Upstream supports EN, ES, FR, ZH, JP and KR. Actual model availability and quali
 
 ## Install (Linux, example)
 
-You need Python 3.9, `git`, FFmpeg on PATH, a C/C++ build environment where required by pip, and adequate RAM/disk. CUDA is optional; install a PyTorch/torchaudio build appropriate for your host. Exact memory and GPU requirements are not established by this project. Large model downloads and substantial CPU/GPU time are expected. CPU and GPU inference are unbenchmarked here.
+You need Python 3.9 (which is end-of-life and is not recommended for an internet-facing production service), `git`, FFmpeg on PATH, a C/C++ build environment where required by pip, and adequate RAM/disk. CUDA is optional; install a PyTorch/torchaudio build appropriate for your host. Exact memory and GPU requirements are not established by this project. Large model downloads and substantial CPU/GPU time are expected. CPU and GPU inference are unbenchmarked here.
 
 ```sh
+# Ubuntu 22.04 example: PyAV 10, an upstream dependency, requires a source build.
+sudo apt-get update
+sudo apt-get install -y ffmpeg git build-essential pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev
 # From this repository root, with Python 3.9 installed:
 python3.9 -m venv .venv
 . .venv/bin/activate
 python -m pip install --upgrade pip setuptools wheel
+pip install 'Cython<3'
+pip install av==10.0.0 --no-build-isolation
 # Install compatible torch + torchaudio for your platform following pytorch.org.
 # Example for Linux CPU (check compatibility with your platform):
 pip install torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu
-# Install the inspected upstream source revisions, then the API dependencies.
-pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23'
-pip install 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a'
+# Install the inspected upstream source revisions and API dependencies together.
+pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23' 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a' -r backend/requirements-api.txt httpx
 python -m unidic download
-pip install -r backend/requirements-api.txt
+python -m nltk.downloader averaged_perceptron_tagger_eng punkt_tab cmudict
 pip check
 ```
 
-These commands reflect upstream documentation, but the complete dependency set has **not** been installed or verified in this sandbox. The upstream repositories have many transitive dependencies, some unpinned; resolve any platform-specific conflicts in an isolated environment, record a tested lockfile, and test before deploying. New PyTorch releases can change checkpoint loading behavior; do not assume they are compatible. MeloTTS and its text-processing dependencies may fetch pretrained assets from their upstream hosts on first use. Pre-download/cache these assets for your chosen languages if your inference host is offline. The VAD implementation may also need its upstream model assets. Reference audio and user text are not intentionally uploaded to model asset hosts by this application, but audit upstream dependencies and network access for your own privacy requirements.
+These commands were used to install the engine dependencies on a GitHub-hosted Ubuntu 22.04 runner; other environments have not been verified. The upstream repositories have many transitive dependencies, some unpinned; resolve any platform-specific conflicts in an isolated environment, record a tested lockfile, and test before deploying. New PyTorch releases can change checkpoint loading behavior; do not assume they are compatible. MeloTTS and its text-processing dependencies may fetch pretrained assets from their upstream hosts on first use. Pre-download/cache these assets for your chosen languages if your inference host is offline. The upstream VAD implementation downloads and runs code from the `snakers4/silero-vad` GitHub repository through Torch Hub; review that dependency and pre-provision trusted assets before deployment. Reference audio and user text are not intentionally uploaded to model asset hosts by this application, but audit upstream dependencies and network access for your own privacy requirements.
 
 ## OpenVoice V2 checkpoints
 
-Download the official V2 archive from the link in [upstream usage](https://github.com/myshell-ai/OpenVoice/blob/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/docs/USAGE.md) and extract it to a private location. Set `OPENVOICE_CHECKPOINTS` to the extracted `checkpoints_v2` directory. It must contain:
+The V2 archive linked in [upstream usage](https://github.com/myshell-ai/OpenVoice/blob/74a1d147b17a8c3092dd5430504bd83ef6c7eb23/docs/USAGE.md) returned HTTP 404 on 4 December 2026. MyShell's official [Hugging Face repository](https://huggingface.co/myshell-ai/OpenVoiceV2) also supplies the V2 converter and base speaker embeddings. With the environment above active, download them to a private directory:
+
+```sh
+python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='checkpoints_v2', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
+```
+
+Set `OPENVOICE_CHECKPOINTS` to the absolute path of that `checkpoints_v2` directory. It must contain:
 
 ```
 checkpoints_v2/converter/config.json
@@ -38,7 +48,7 @@ checkpoints_v2/converter/checkpoint.pth
 checkpoints_v2/base_speakers/ses/*.pth
 ```
 
-Checkpoint archive download and actual model loading were not possible in the current sandbox. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
+The official Hugging Face checkpoint files were downloaded on the hosted runner; they are not included in this repository. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
 
 ## Run
 
@@ -58,7 +68,14 @@ Every endpoint requires `Authorization: Bearer <token>` (minimum 32 characters).
 
 ## API smoke test
 
-See [API.md](API.md) for curl commands. Create a voice from an authorized recording, submit a job, poll until `completed`, download the resulting WAV, and listen to it. Check each target language. This is a real-model test only after models are installed; the included pytest suite uses a fake engine and cannot verify synthesis quality or model compatibility.
+To exercise the real API end to end on an installed backend with a recording you have permission to use:
+
+```sh
+cd backend
+python scripts/real_model_smoke.py --checkpoints /absolute/path/to/checkpoints_v2 --reference /absolute/path/to/authorized-reference.wav --confirm-permission
+```
+
+The script uses a temporary private data directory, invokes the real API and model, validates the generated WAV and removes the test files. See [API.md](API.md) for curl commands. Create a voice from an authorized recording, submit a job, poll until `completed`, download the resulting WAV, and listen to it. Check each target language. This is a real-model test only after models are installed; the included pytest suite uses a fake engine and cannot verify synthesis quality or model compatibility.
 
 ## Operational limitations
 

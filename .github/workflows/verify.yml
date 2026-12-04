@@ -19,6 +19,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '17'
+      - name: Verify delivered debug APK signature
+        if: hashFiles('deliverables/OpenVoice-Studio-debug.apk') != ''
+        shell: bash
+        run: |
+          signer=$(find "$ANDROID_HOME/build-tools" -name apksigner -type f | sort -V | tail -1)
+          test -n "$signer"
+          "$signer" verify --verbose --print-certs deliverables/OpenVoice-Studio-debug.apk
       # The GitHub-hosted Ubuntu image already includes the Android SDK.
       - name: Build debug APK
         working-directory: android
