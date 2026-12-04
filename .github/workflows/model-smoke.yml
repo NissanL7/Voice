@@ -3,7 +3,7 @@ on: [push, workflow_dispatch]
 jobs:
   real-inference:
     if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[model-smoke]')
-    runs-on: ubuntu-24.04
+    runs-on: ubuntu-22.04
     timeout-minutes: 40
     steps:
       - uses: actions/checkout@v4
@@ -16,6 +16,10 @@ jobs:
           set +e
           (
             set -e
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev
+            pip install 'Cython<3' wheel
+            pip install av==10.0.0 --no-build-isolation
             pip install torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu
             pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23' 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a' -r backend/requirements-api.txt httpx
             python -m unidic download
@@ -29,7 +33,8 @@ jobs:
             python - <<'PY'
           from pathlib import Path
           text = '\n'.join(Path('/tmp/model-setup.log').read_text(errors='replace').splitlines()[-80:])[-18000:]
-          print('::error::' + text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          for start in range(0, len(text), 3000):
+              print('::error::' + text[start:start+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
           PY
           fi
           exit "$status"
@@ -46,7 +51,8 @@ jobs:
             python - <<'PY'
           from pathlib import Path
           text = '\n'.join(Path('/tmp/model-smoke.log').read_text(errors='replace').splitlines()[-80:])[-18000:]
-          print('::error::' + text.replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          for start in range(0, len(text), 3000):
+              print('::error::' + text[start:start+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
           PY
           fi
           exit "$status"
