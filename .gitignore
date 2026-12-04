@@ -1,0 +1,14 @@
+.venv/
+__pycache__/
+.pytest_cache/
+*.pyc
+backend/data/
+checkpoints_v2/
+.gradle/
+local.properties
+**/build/
+*.apk
+.env
+.env.*
+*.jks
+*.keystore
