@@ -23,7 +23,8 @@ jobs:
           unzip -l sherpa-onnx-static-link-onnxruntime-1.12.20.aar | head -30 > /tmp/inspect.txt
           unzip -p sherpa-onnx-static-link-onnxruntime-1.12.20.aar classes.jar > /tmp/classes.jar || true
           jar tf /tmp/classes.jar | grep -E 'OfflineTts|Tts' | head -30 >> /tmp/inspect.txt || true
-          tar tjf vits-piper-hi_IN-pratham-medium-int8.tar.bz2 | head -50 >> /tmp/inspect.txt
+          tar tjf vits-piper-hi_IN-pratham-medium-int8.tar.bz2 > /tmp/tarlist.txt
+          head -50 /tmp/tarlist.txt >> /tmp/inspect.txt
           python3 - <<'PY'
           from pathlib import Path
           t=Path('/tmp/inspect.txt').read_text()[-6000:]
