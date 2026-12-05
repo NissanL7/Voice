@@ -96,9 +96,7 @@ jobs:
           ram-size: 4096M
           disk-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 2048
-          script: |
-            set -o pipefail
-            python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log"
+          script: bash -o pipefail -c 'python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log"'
       - name: Report offline test failure
         if: failure()
         run: |
