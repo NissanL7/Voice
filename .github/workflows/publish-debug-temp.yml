@@ -1,0 +1,31 @@
+name: Publish debug preview
+on:
+  push:
+permissions:
+  contents: write
+jobs:
+  publish:
+    if: contains(github.event.head_commit.message, '[publish-debug-preview]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: Verify and publish APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          echo '1d36020ec5060e3faab32ca1cf0b716a19ab7700117ecc5b2e37c02d3617b625  deliverables/OpenVoice-Studio-debug.apk' | sha256sum -c -
+          cat > "$RUNNER_TEMP/release-notes.md" <<'NOTES'
+          ## Android debug preview
+
+          Install `OpenVoice-Studio-debug.apk` on Android 8.0 or later. This is a debug-signed preview, not a production or Play Store release.
+
+          **A separately hosted HTTPS backend and bearer token are required.** AI models are not bundled in the APK and inference does not run on the phone. See the [setup instructions](https://github.com/NissanL7/Voice/blob/v0.1.0-debug/README.md) and [backend guide](https://github.com/NissanL7/Voice/blob/v0.1.0-debug/docs/BACKEND.md).
+
+          OpenVoice V2 + MeloTTS inference passed API tests in English, Spanish, French, Chinese, Japanese and Korean. An Android emulator also generated and played real English model output through the HTTPS backend. Some history actions were tested using a synthetic fixture.
+
+          Physical devices and subjective audio quality have not been verified. The single-owner backend needs security hardening and independent review before production or exposure to untrusted networks. Obtain permission before using a reference voice.
+
+          SHA-256: `1d36020ec5060e3faab32ca1cf0b716a19ab7700117ecc5b2e37c02d3617b625`
+          NOTES
+          gh release create v0.1.0-debug deliverables/OpenVoice-Studio-debug.apk --target "$GITHUB_SHA" --title 'OpenVoice Studio v0.1.0 (debug preview)' --prerelease --notes-file "$RUNNER_TEMP/release-notes.md"
