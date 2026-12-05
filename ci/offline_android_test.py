@@ -42,6 +42,7 @@ def main():
     # Exercise the app's download on request; otherwise provision verified release
     # files in CI to keep the core inference test independent of network access.
     if os.getenv('OFFLINE_TEST_DOWNLOAD') == '1':
+        find('Error: Models not installed. Tap Download / verify models.')
         tap(find('Download / verify models'))
         deadline = time.monotonic() + 1200
         while time.monotonic() < deadline:
