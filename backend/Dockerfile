@@ -9,7 +9,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements-api.txt /app/requirements-api.txt
-RUN pip install --no-cache-dir 'Cython<3' wheel \
+RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+    && pip install --no-cache-dir 'Cython<3' 'typing-extensions>=4.8' \
     && pip install --no-cache-dir av==10.0.0 --no-build-isolation \
     && pip install --no-cache-dir torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu \
     && pip install --no-cache-dir \
