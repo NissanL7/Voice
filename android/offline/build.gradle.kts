@@ -17,7 +17,12 @@ android {
     buildTypes { release { isMinifyEnabled = false } }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
     kotlinOptions { jvmTarget = "17" }
-    packaging { jniLibs { useLegacyPackaging = true } }
+    packaging { jniLibs {
+        useLegacyPackaging = true
+        // This preview supports 64-bit devices only. The static sherpa AAR
+        // also carries a 32-bit x86 runtime which otherwise conflicts with ORT.
+        excludes += setOf("**/x86/**", "**/armeabi-v7a/**")
+    } }
 }
 dependencies {
     implementation(files("libs/sherpa-onnx-static.aar"))

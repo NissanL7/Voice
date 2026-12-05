@@ -107,7 +107,7 @@ jobs:
           ram-size: 4096M
           disk-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 2048
-          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=2 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log" && adb install -r android/offline/build/outputs/apk/androidTest/debug/offline-debug-androidTest.apk && adb shell am instrument -w com.openvoice.offline.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee -a "$RUNNER_TEMP/offline-test.log" && ! grep -q "FAILURES!!!" "$RUNNER_TEMP/offline-test.log"'
+          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=2 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log" && adb install -r android/offline/build/outputs/apk/androidTest/debug/offline-debug-androidTest.apk && adb shell am instrument -w com.openvoice.offline.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee -a "$RUNNER_TEMP/offline-test.log" && grep -Eq "OK \\(1 test\\)" "$RUNNER_TEMP/offline-test.log"'
       - name: Report offline test failure
         if: failure()
         run: |
