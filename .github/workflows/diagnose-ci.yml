@@ -12,7 +12,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          if ! gh api "repos/$GITHUB_REPOSITORY/actions/jobs/145544639969/logs" > /tmp/job.log 2>/tmp/gh-error; then
+          if ! gh api --allow-escape-sequences "repos/$GITHUB_REPOSITORY/actions/jobs/145544639969/logs" > /tmp/job.log 2>/tmp/gh-error; then
             echo "::error::$(cat /tmp/gh-error)"
             exit 1
           fi
