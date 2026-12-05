@@ -109,7 +109,7 @@ def main():
             click('Play')
             swipe_up(); find('NOW PLAYING', timeout=60)
             swipe_down(); click('More'); click('Export')
-            click('Save', timeout=30)
+            click('SAVE', timeout=30)
             find('Audio exported', timeout=60)
             click('More'); click('Share')
             find('Share AI-generated audio', timeout=30)
