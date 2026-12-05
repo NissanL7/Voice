@@ -12,7 +12,10 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh api "repos/$GITHUB_REPOSITORY/actions/jobs/145544639969/logs" > /tmp/job.log
+          if ! gh api "repos/$GITHUB_REPOSITORY/actions/jobs/145544639969/logs" > /tmp/job.log 2>/tmp/gh-error; then
+            echo "::error::$(cat /tmp/gh-error)"
+            exit 1
+          fi
           python3 - <<'PY'
           from pathlib import Path
           lines = Path('/tmp/job.log').read_text(errors='replace').splitlines()
