@@ -1,0 +1,73 @@
+"""Exercise actual offline model inference on an x86_64 Android emulator."""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+PKG = 'com.openvoice.offline'
+def adb(*args):
+    return subprocess.run(['adb', *map(str,args)], text=True, check=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT).stdout
+
+def labels():
+    adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
+    return ET.fromstring(adb('shell', 'cat', '/sdcard/window.xml'))
+
+def find(text, timeout=60):
+    until = time.monotonic() + timeout
+    found=[]
+    while time.monotonic() < until:
+        root=labels()
+        found = [n.get('text','') for n in root.iter('node') if n.get('text')]
+        for node in root.iter('node'):
+            if node.get('text') == text: return node
+        time.sleep(1)
+    raise AssertionError(f'Not found: {text}; screen: {found}')
+
+def tap(node):
+    x1,y1,x2,y2=map(int,re.findall(r'\d+',node.get('bounds')))
+    adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
+
+def scroll(): adb('shell','input','swipe','300','500','300','200','500')
+
+def main():
+    apk='android/offline/build/outputs/apk/debug/offline-debug.apk'
+    adb('install','-r',apk)
+    adb('shell','am','start','-n',PKG+'/.MainActivity')
+    find('OpenVoice Offline')
+    # Install integrity-checked release models into the private directory.
+    # This bypasses only the download button, not verification or inference.
+    adb('root'); adb('wait-for-device')
+    adb('shell','mkdir','-p',f'/data/data/{PKG}/files/models')
+    for name in ('bert10.onnx','converter.onnx','melo.onnx','ref_enc.onnx'):
+        adb('push', str(Path('/tmp/offline-models')/name), f'/data/data/{PKG}/files/models/{name}')
+    adb('push','ci/offline_reference.wav',f'/data/data/{PKG}/files/reference.wav')
+    owner=adb('shell','stat','-c','%u:%g',f'/data/data/{PKG}/files').strip()
+    adb('shell','chown','-R',owner,f'/data/data/{PKG}/files')
+    adb('shell','am','force-stop',PKG)
+    adb('shell','am','start','-n',PKG+'/.MainActivity')
+    find('Ready. Choose a reference WAV and enter English text.',timeout=120)
+    scroll(); tap(find('I own this voice or have explicit permission to use it.'))
+    field=find('Enter English text (up to 300 characters)')
+    tap(field); adb('shell','input','text','Hello%sworld.')
+    adb('shell','input','keyevent','4')
+    scroll(); tap(find('Generate on phone'))
+    find('Finished. Play or export your AI-generated audio.', timeout=900)
+    tap(find('Play last output'))
+    find('Playing generated audio.')
+    out='/data/data/'+PKG+'/files/generated.wav'
+    adb('pull',out,'/tmp/offline-generated.wav')
+    data=Path('/tmp/offline-generated.wav').read_bytes()
+    assert data.startswith(b'RIFF') and len(data)>1000, 'Invalid output WAV'
+    print('SUCCESS: actual offline English inference generated and played a WAV on the emulator, bytes:',len(data))
+
+if __name__ == '__main__':
+    try: main()
+    except Exception as e:
+        try:
+            nodes=[n.get('text','') for n in labels().iter('node') if n.get('text')]
+            print('Visible:', nodes)
+            print(adb('logcat','-d','-t','300'))
+        except Exception as log_error: print('Diagnostics:',log_error)
+        raise

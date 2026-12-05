@@ -37,7 +37,7 @@ class MainActivity : Activity() {
     private var busy = false
     private var player: MediaPlayer? = null
     private val modelDir get() = File(filesDir, "models")
-    private val dataDir get() = File(filesDir, "textdata")
+    private val textDataDir get() = File(filesDir, "textdata")
     private val reference get() = File(filesDir, "reference.wav")
     private val output get() = File(filesDir, "generated.wav")
     private data class Model(val name: String, val size: Long, val sha256: String)
@@ -99,9 +99,9 @@ class MainActivity : Activity() {
         }
     }
     private fun prepareData() {
-        dataDir.mkdirs()
+        textDataDir.mkdirs()
         for (name in assets.list("textdata") ?: emptyArray()) {
-            val dest = File(dataDir, name)
+            val dest = File(textDataDir, name)
             if (!dest.exists()) assets.open("textdata/$name").use { src -> dest.outputStream().use { src.copyTo(it) } }
         }
     }
@@ -163,7 +163,7 @@ class MainActivity : Activity() {
             verifyAll(); prepareData()
             val temp = File(filesDir, "generated.tmp.wav"); temp.delete()
             try {
-                val error = NativeEngine.generate(modelDir.absolutePath, dataDir.absolutePath, File(applicationInfo.nativeLibraryDir, "libonnxruntime.so").absolutePath, reference.absolutePath, temp.absolutePath, text, speedValue)
+                val error = NativeEngine.generate(modelDir.absolutePath, textDataDir.absolutePath, File(applicationInfo.nativeLibraryDir, "libonnxruntime.so").absolutePath, reference.absolutePath, temp.absolutePath, text, speedValue)
                 check(error.isEmpty()) { error }
                 check(temp.renameTo(output)) { "Could not save output" }
                 "Finished. Play or export your AI-generated audio."
