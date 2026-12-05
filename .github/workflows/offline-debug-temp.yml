@@ -1,0 +1,58 @@
+name: Debug offline 1000-word test
+on:
+  push:
+permissions:
+  contents: read
+  actions: read
+jobs:
+  test:
+    if: contains(github.event.head_commit.message, '[offline-debug]')
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          name: openvoice-offline-experimental-apk
+          path: android/offline/build/outputs/apk/debug
+          run-id: 47497863480
+          github-token: ${{ github.token }}
+      - name: Download verified models
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p /tmp/offline-models
+          gh release download models-v1 --repo utyujinn/openvoice-server --dir /tmp/offline-models --pattern '*.onnx'
+          cd /tmp/offline-models
+          sha256sum -c <<'SUMS'
+          3a3a9fa7b37812a4231be2e6759e3a485679ac6f3027b90cf5efa013252c20ac  bert10.onnx
+          246dc5f8515a11acf33884ad4d75d8192cfe00c7dd655eb81114c5f9205cade7  converter.onnx
+          42c12d9681b419976463a83eb9e1a0a4175f64d8f5e8de39f265d8c870fb9997  melo.onnx
+          ab58edb122c7772394e7528d586479f8a4fa22a25698d9b14323f2919689cc45  ref_enc.onnx
+          SUMS
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test long offline generation
+        uses: reactivecircus/android-emulator-runner@v2
+        with:
+          api-level: 28
+          target: default
+          arch: x86_64
+          ram-size: 4096M
+          disk-size: 2048M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 2048
+          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=1000 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log"'
+      - name: Report errors
+        if: failure()
+        run: |
+          python3 - <<'PY'
+          import os
+          from pathlib import Path
+          p=Path(os.environ['RUNNER_TEMP'])/'offline-test.log'
+          if p.exists():
+              text='\n'.join(p.read_text(errors='replace').splitlines()[-100:])[-9000:]
+              for i in range(0,len(text),3000): print('::error::'+text[i:i+3000].replace('%','%25').replace('\r','%0D').replace('\n','%0A'))
+          PY

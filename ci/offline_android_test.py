@@ -97,6 +97,7 @@ if __name__ == '__main__':
         try:
             nodes=[n.get('text','') for n in labels().iter('node') if n.get('text')]
             print('Visible:', nodes)
+            print('UI nodes:', [(n.get('class'), n.get('package'), n.get('bounds'), (n.get('text') or '')[:60], n.get('scrollable')) for n in labels().iter('node')])
             print('\n'.join(line for line in adb('logcat','-d','-t','500').splitlines() if 'FATAL EXCEPTION' in line or 'Fatal signal' in line or 'openvoice' in line.lower())[-8000:])
         except Exception as log_error: print('Diagnostics:',log_error)
         raise
