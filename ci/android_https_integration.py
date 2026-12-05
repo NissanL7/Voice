@@ -55,8 +55,19 @@ def find_scroll(label):
 
 def text(value): adb('shell', 'input', 'text', value)
 
-def swipe_up(): adb('shell', 'input', 'swipe', '500', '1450', '500', '500', '500')
-def swipe_down(): adb('shell', 'input', 'swipe', '500', '500', '500', '1450', '500')
+def screen_size():
+    result = adb('shell', 'wm', 'size')
+    match = re.findall(r'(\d+)x(\d+)', result)
+    if not match: raise AssertionError('Could not determine emulator screen size')
+    return tuple(map(int, match[-1]))
+
+def swipe_up():
+    width, height = screen_size()
+    adb('shell', 'input', 'swipe', str(int(width * .9)), str(int(height * .78)), str(int(width * .9)), str(int(height * .3)), '500')
+
+def swipe_down():
+    width, height = screen_size()
+    adb('shell', 'input', 'swipe', str(int(width * .9)), str(int(height * .3)), str(int(width * .9)), str(int(height * .78)), '500')
 
 def main():
     try:
@@ -136,6 +147,7 @@ def main():
                     labels.append(value)
         except ET.ParseError:
             pass
+        print('Emulator screen:', adb('shell', 'wm', 'size').strip())
         print('Visible UI labels:', labels)
         raise
 
