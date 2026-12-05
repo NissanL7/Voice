@@ -17,8 +17,19 @@ jobs:
       - name: Build real CPU backend image and download official checkpoints
         shell: bash
         run: |
+          set +e
+          docker build --progress=plain -t openvoice-ci backend 2>&1 | tee /tmp/docker-build.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            python - <<'PY'
+          from pathlib import Path
+          text = Path('/tmp/docker-build.log').read_text(errors='replace')[-10000:]
+          for i in range(0, len(text), 3000):
+              print('::error::' + text[i:i+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PY
+            exit "$status"
+          fi
           set -euo pipefail
-          docker build -t openvoice-ci backend
           mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/data"
           docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/models:/models" --entrypoint python openvoice-ci -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='/models', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
           git clone --depth 1 https://github.com/myshell-ai/OpenVoice.git /tmp/openvoice-demo
@@ -65,7 +76,7 @@ jobs:
       - name: Report backend errors if test failed
         if: failure()
         run: |
-          docker logs openvoice-ci-server > /tmp/api.log 2>&1 || true
+          docker logs openvoice-ci-server > /tmp/api.log 2>&1 || :
           python - <<'PY'
           from pathlib import Path
           text = Path('/tmp/api.log').read_text(errors='replace')[-12000:]
