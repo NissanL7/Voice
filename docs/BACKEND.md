@@ -50,6 +50,26 @@ checkpoints_v2/base_speakers/ses/*.pth
 
 The official Hugging Face checkpoint files were downloaded on the hosted runner; they are not included in this repository. Real API inference passed on that runner for English, Spanish, French, Chinese, Japanese and Korean; validate quality and performance on your own hardware separately. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
 
+## Optional CPU container
+
+The `backend/Dockerfile` packages the same upstream engines and CPU PyTorch on Debian 12. It was built and its HTTPS health/profile routes exercised in CI; model inference on this image should also be validated on your host. It runs as UID 10001, and the model directory must already contain the checkpoints above. For example, from the repository root:
+
+```sh
+docker build -t openvoice-backend ./backend
+mkdir -p studio-data
+# Allow the container's non-root user to own the private server data directory.
+sudo chown 10001:10001 studio-data
+sudo chmod 700 studio-data
+# Set OPENVOICE_API_TOKEN securely in your shell before starting.
+docker run --rm --name openvoice-backend \
+  -p 127.0.0.1:8000:8000 \
+  -e OPENVOICE_API_TOKEN -e OPENVOICE_DEVICE=cpu \
+  -v "$(pwd)/studio-data:/data" \
+  -v "$(pwd)/checkpoints_v2:/models:ro" openvoice-backend
+```
+
+The container exposes **HTTP only** on the host loopback address in this example. Put a trusted HTTPS reverse proxy in front of it before connecting Android. Docker administrators can inspect container environment variables; protect the host and Docker socket. Pretrained MeloTTS, text-processing and VAD assets can still be downloaded on first use. The image contains an end-of-life Python runtime, so treat it as a personal-use compatibility image, not a hardened public production deployment.
+
 ## Run
 
 ```sh
