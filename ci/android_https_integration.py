@@ -1,0 +1,83 @@
+"""Exercise the shipped APK against a real HTTPS API on an Android emulator.
+
+The server has no model installed in this test. A synthetic tone is used as the
+reference, and no AI generation is simulated. Model inference is tested
+separately by model-smoke.yml.
+"""
+import re
+import subprocess
+import sys
+import time
+import xml.etree.ElementTree as ET
+from pathlib import Path
+
+BASE_URL = 'https://10.0.2.2:8443'
+TOKEN = Path(sys.argv[1]).read_text().strip()
+last_xml = ''
+
+def adb(*args):
+    return subprocess.run(['adb', *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True).stdout
+
+def hierarchy():
+    global last_xml
+    adb('shell', 'uiautomator', 'dump', '/sdcard/window.xml')
+    last_xml = adb('exec-out', 'cat', '/sdcard/window.xml')
+    return ET.fromstring(last_xml)
+
+def find(label, timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        root = hierarchy()
+        nodes = [n for n in root.iter('node') if label in (n.get('text'), n.get('content-desc'))]
+        if nodes:
+            return next((n for n in nodes if n.get('clickable') == 'true'), nodes[0])
+        time.sleep(1)
+    raise AssertionError('UI element not found: ' + label)
+
+def tap(node):
+    bounds = node.get('bounds', '')
+    match = re.fullmatch(r'\[(\d+),(\d+)\]\[(\d+),(\d+)\]', bounds)
+    if not match:
+        raise AssertionError('Missing bounds: ' + bounds)
+    x1, y1, x2, y2 = map(int, match.groups())
+    adb('shell', 'input', 'tap', str((x1+x2)//2), str((y1+y2)//2))
+
+def click(label, timeout=30): tap(find(label, timeout))
+
+def text(value): adb('shell', 'input', 'text', value)
+
+def swipe_up(): adb('shell', 'input', 'swipe', '500', '1450', '500', '500', '500')
+
+def main():
+    try:
+        adb('shell', 'am', 'start', '-W', '-n', 'com.openvoice.studio/.MainActivity')
+        click('Settings')
+        tap(find('HTTPS backend URL')); text(BASE_URL)
+        tap(find('API token')); text(TOKEN)
+        adb('shell', 'input', 'keyevent', '4')  # dismiss keyboard
+        click('Save & connect')
+        click('Library')
+        find('CI synthetic reference', timeout=60)
+        click('Play')
+        # Player is near the bottom of the scrollable screen.
+        swipe_up()
+        find('NOW PLAYING', timeout=60)
+        click('More')
+        click('Delete')
+        click('Delete')  # confirmation
+        find('Nothing here yet.', timeout=60)
+        print('HTTPS connection, voice list, reference playback and deletion passed.')
+    except Exception:
+        # Avoid printing potentially sensitive URL/token fields in CI output.
+        labels = []
+        try:
+            for node in ET.fromstring(last_xml).iter('node'):
+                value = node.get('content-desc') or node.get('text') or ''
+                if value and TOKEN not in value and BASE_URL not in value:
+                    labels.append(value)
+        except ET.ParseError:
+            pass
+        print('Visible UI labels:', labels)
+        raise
+
+if __name__ == '__main__': main()
