@@ -14,3 +14,5 @@ local.properties
 *.keystore
 
 studio-data/
+/offline-native/target/
+/android/offline/src/main/jniLibs/
