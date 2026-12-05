@@ -9,6 +9,7 @@ android {
         applicationId = "com.openvoice.offline"
         minSdk = 26
         targetSdk = 35
+        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         versionCode = 3
         versionName = "0.3.0-experimental"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
@@ -21,6 +22,9 @@ android {
 dependencies {
     implementation(files("libs/sherpa-onnx-static.aar"))
     implementation("org.apache.commons:commons-compress:1.27.1")
+    androidTestImplementation("androidx.test:runner:1.6.2")
+    androidTestImplementation("androidx.test:core:1.6.1")
+    androidTestImplementation("androidx.test.ext:junit:1.2.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
