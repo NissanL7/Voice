@@ -65,10 +65,23 @@ def main():
     find('Ready. Choose a reference WAV and enter English text.',timeout=120)
     scroll(); tap(find('I own this voice or have explicit permission to use it.'))
     field=find('Enter English text (up to 1,000 words)')
+    print('Editor bounds:', field.get('bounds'))
     tap(field)
     word_count = int(os.getenv('OFFLINE_TEST_WORDS', '2'))
-    phrase = 'Hello%sworld.' if word_count == 2 else '%s'.join(['go'] * word_count)
-    adb('shell','input','text',phrase)
+    if word_count == 2:
+        adb('shell','input','text','Hello%sworld.')
+    else:
+        # Send bounded batches: Android's input utility can lose focus when
+        # thousands of key events are injected in a single burst.
+        for start in range(0, word_count, 40):
+            batch = min(40, word_count - start)
+            phrase = '%s'.join(['go'] * batch)
+            if start + batch < word_count: phrase += '%s'
+            adb('shell','input','text',phrase)
+            time.sleep(.15)
+            focus = adb('shell', 'dumpsys', 'window')
+            if 'mCurrentFocus' in focus and 'com.android.quicksearchbox' in next((x for x in focus.splitlines() if 'mCurrentFocus' in x), ''):
+                raise AssertionError(f'Editor lost focus after {start + batch} words')
     adb('shell','input','keyevent','4')
     if word_count != 2:
         scroll()
