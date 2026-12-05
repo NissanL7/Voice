@@ -14,6 +14,14 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.9'
+      - name: Free unused runner toolchains for the emulator
+        shell: bash
+        run: |
+          # The hosted runner is ephemeral. NDK, GHC and .NET are not used by
+          # this APK-only emulator test; removing them frees the AVD disk budget.
+          if [ -n "${ANDROID_HOME:-}" ] && [ -d "$ANDROID_HOME/ndk" ]; then sudo rm -rf "$ANDROID_HOME/ndk"; fi
+          sudo rm -rf /opt/ghc /usr/share/dotnet
+          df -h "$RUNNER_TEMP"
       - name: Build real CPU backend image and download official checkpoints
         shell: bash
         run: |
@@ -71,7 +79,7 @@ jobs:
           target: google_apis
           arch: x86_64
           disk-size: 2048M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -writable-system
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -writable-system -partition-size 2048
           disable-animations: true
           script: bash ci/android_https_integration.sh
       - name: Report backend errors if test failed
