@@ -21,7 +21,7 @@ def find(text, timeout=60):
         root=labels()
         found = [n.get('text','') for n in root.iter('node') if n.get('text')]
         for node in root.iter('node'):
-            if node.get('text') == text: return node
+            if node.get('text', '').casefold() == text.casefold(): return node
         time.sleep(1)
     raise AssertionError(f'Not found: {text}; screen: {found}')
 
@@ -30,6 +30,8 @@ def tap(node):
     adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
 
 def scroll(): adb('shell','input','swipe','300','500','300','200','500')
+def scroll_top():
+    for _ in range(3): adb('shell','input','swipe','300','200','300','520','400')
 
 def main():
     apk='android/offline/build/outputs/apk/debug/offline-debug.apk'
@@ -53,9 +55,17 @@ def main():
     tap(field); adb('shell','input','text','Hello%sworld.')
     adb('shell','input','keyevent','4')
     scroll(); tap(find('Generate on phone'))
-    find('Finished. Play or export your AI-generated audio.', timeout=900)
-    tap(find('Play last output'))
-    find('Playing generated audio.')
+    scroll_top()
+    deadline = time.monotonic() + 900
+    while time.monotonic() < deadline:
+        visible = [n.get('text','') for n in labels().iter('node')]
+        if 'Finished. Play or export your AI-generated audio.' in visible: break
+        errors = [s for s in visible if s.startswith('Error:')]
+        if errors: raise AssertionError(errors[0])
+        time.sleep(4)
+    else: raise AssertionError('Offline generation timed out')
+    scroll(); scroll(); tap(find('Play last output'))
+    scroll_top(); find('Playing generated audio.')
     out='/data/data/'+PKG+'/files/generated.wav'
     adb('pull',out,'/tmp/offline-generated.wav')
     data=Path('/tmp/offline-generated.wav').read_bytes()
@@ -68,6 +78,6 @@ if __name__ == '__main__':
         try:
             nodes=[n.get('text','') for n in labels().iter('node') if n.get('text')]
             print('Visible:', nodes)
-            print(adb('logcat','-d','-t','300'))
+            print('\n'.join(line for line in adb('logcat','-d','-t','500').splitlines() if 'FATAL EXCEPTION' in line or 'Fatal signal' in line or 'openvoice' in line.lower())[-8000:])
         except Exception as log_error: print('Diagnostics:',log_error)
         raise
