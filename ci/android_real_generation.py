@@ -2,6 +2,7 @@
 import json
 import os
 import ssl
+import sqlite3
 import time
 import urllib.request
 from pathlib import Path
@@ -30,6 +31,10 @@ def main():
         audio = json.loads(api('audio'))
         if audio:
             break
+        with sqlite3.connect(Path(os.environ['RUNNER_TEMP']) / 'data' / 'studio.sqlite3') as db:
+            job = db.execute('SELECT status, error FROM jobs ORDER BY created_at DESC LIMIT 1').fetchone()
+        if job and job[0] in ('failed', 'cancelled'):
+            raise AssertionError('Real generation job failed: ' + str(job))
         time.sleep(3)
     else:
         raise AssertionError('Android-initiated real generation did not complete')
