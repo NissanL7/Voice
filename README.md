@@ -2,7 +2,7 @@
 
 A self-hosted Android voice studio in progress. The Android client sends reference audio and text to a personal Python server; inference is **not** performed on the phone. The backend implements the OpenVoice V2 + MeloTTS pipeline from the official V2 notebook, not a third-party voice API.
 
-> **Status: debug build, not a verified production release.** The Android debug APK compiled on GitHub Actions, API tests pass with a stubbed engine, and WAV/MP3/M4A decoding was exercised with FFmpeg. Real OpenVoice V2 and MeloTTS inference passed through the API for English, Spanish, French, Chinese, Japanese and Korean on a hosted CPU runner. The APK installed and launched on an Android 15 emulator, and an Android 9 emulator connected to the real HTTPS API and exercised voice listing, preview playback and deletion. Physical-device behavior, full Android-to-model integration and audio quality still need validation. Do not deploy the backend as a production service without completing the checks below and an independent security review.
+> **Status: debug build, not a verified production release.** The Android debug APK compiled on GitHub Actions, API tests pass with a stubbed engine, and WAV/MP3/M4A decoding was exercised with FFmpeg. Real OpenVoice V2 and MeloTTS inference passed through the API for English, Spanish, French, Chinese, Japanese and Korean on a hosted CPU runner. The APK installed and launched on an Android 15 emulator. An Android 9 emulator connected to the real HTTPS API and exercised microphone recording, document import, consent, voice management and preview; audio history, rename, export, share and deletion were exercised with a labelled synthetic fixture. Physical-device behavior, full Android-to-model integration and audio quality still need validation. Do not deploy the backend as a production service without completing the checks below and an independent security review.
 
 ## What's here
 
@@ -15,7 +15,7 @@ A self-hosted Android voice studio in progress. The Android client sends referen
 
 Download [OpenVoice-Studio-debug.apk](deliverables/OpenVoice-Studio-debug.apk) (Android 8.0 / API 26 or newer) and open it on your phone, or run `adb install deliverables/OpenVoice-Studio-debug.apk`. Android may ask you to allow installation from the source you used. This is a debug-signed build, not a Play Store release; uninstall a build signed with a different key before installing it. SHA-256: `1d36020ec5060e3faab32ca1cf0b716a19ab7700117ecc5b2e37c02d3617b625`.
 
-The APK does **not** bundle the AI models and needs a separately configured HTTPS backend. It has not yet been tested on a device.
+The APK does **not** bundle the AI models and needs a separately configured HTTPS backend. It has not yet been tested on a physical device.
 
 ## Quick start
 
@@ -33,7 +33,7 @@ Use only voices you own or have explicit permission to use. Do not use this proj
 ## Verification remaining
 
 - Verify speed and listening quality on your own hardware. Real API inference passed for all six supported languages on a hosted CPU runner.
-- Test microphone permissions, import, upload, playback, seeking, sharing, export, cancellations, network failures and delete-all on physical phones/tablets.
+- Test microphone permissions, import, upload, playback, seeking, sharing, export, cancellations, network failures and delete-all on physical phones/tablets; the emulator checks are not a substitute for this.
 - Load-test, assess hardware/memory requirements, add production monitoring, durable worker management, isolation, authentication/authorization and a security review before exposure to any untrusted network. Current backend is designed for a single trusted owner and a single server process.
 
 ## Running backend tests
