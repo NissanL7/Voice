@@ -44,6 +44,14 @@ def tap(node):
 
 def click(label, timeout=30): tap(find(label, timeout))
 
+def find_scroll(label):
+    for _ in range(5):
+        try:
+            return find(label, timeout=3)
+        except AssertionError:
+            swipe_up()
+    return find(label, timeout=5)
+
 def text(value): adb('shell', 'input', 'text', value)
 
 def swipe_up(): adb('shell', 'input', 'swipe', '500', '1450', '500', '500', '500')
@@ -66,7 +74,29 @@ def main():
         click('Delete')
         click('Delete')  # confirmation
         find('Nothing here yet.', timeout=60)
-        print('HTTPS connection, voice list, reference playback and deletion passed.')
+
+        # Import a synthetic tone through the system document picker. The test
+        # asserts consent because this is test-generated audio, not a voice.
+        click('Studio')
+        tap(find('Voice name')); text('CIimported')
+        adb('shell', 'input', 'keyevent', '4')
+        click('Import')
+        try:
+            click('test-reference.wav', timeout=8)
+        except AssertionError:
+            click('Downloads', timeout=10)
+            click('test-reference.wav', timeout=15)
+        find('Preview', timeout=30)
+        root = hierarchy()
+        checkboxes = [n for n in root.iter('node') if n.get('class') == 'android.widget.CheckBox']
+        if not checkboxes:
+            raise AssertionError('Consent checkbox is not visible')
+        tap(checkboxes[-1])
+        tap(find_scroll('Save voice profile'))
+        find('Voice saved', timeout=90)
+        click('Library')
+        find('CIimported', timeout=60)
+        print('HTTPS profile listing, playback, deletion, and SAF import passed.')
     except Exception:
         # Avoid printing potentially sensitive URL/token fields in CI output.
         labels = []

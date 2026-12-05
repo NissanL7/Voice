@@ -19,4 +19,6 @@ for i in $(seq 1 120); do
 done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
 adb install deliverables/OpenVoice-Studio-debug.apk
+adb push "$RUNNER_TEMP/reference.wav" /sdcard/Download/test-reference.wav
+adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/test-reference.wav >/dev/null
 python3 ci/android_https_integration.py "$RUNNER_TEMP/token"
