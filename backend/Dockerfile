@@ -1,6 +1,6 @@
-# Upstream OpenVoice requires PyAV 10, which builds against Debian 11 FFmpeg 4.
+# Upstream OpenVoice requires PyAV 10, which builds against Debian 12 FFmpeg 5.
 # This is a single-user CPU image; terminate HTTPS at a trusted reverse proxy.
-FROM python:3.9-slim-bullseye
+FROM python:3.9-slim-bookworm
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
     git ca-certificates build-essential pkg-config ffmpeg libsndfile1 \
