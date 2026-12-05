@@ -1,5 +1,6 @@
 """Exercise actual offline model inference on an x86_64 Android emulator."""
 import re
+import os
 import subprocess
 import sys
 import time
@@ -38,12 +39,23 @@ def main():
     adb('install','-r',apk)
     adb('shell','am','start','-n',PKG+'/.MainActivity')
     find('OpenVoice Offline')
-    # Install integrity-checked release models into the private directory.
-    # This bypasses only the download button, not verification or inference.
+    # Exercise the app's download on request; otherwise provision verified release
+    # files in CI to keep the core inference test independent of network access.
+    if os.getenv('OFFLINE_TEST_DOWNLOAD') == '1':
+        tap(find('Download / verify models'))
+        deadline = time.monotonic() + 1200
+        while time.monotonic() < deadline:
+            visible = [n.get('text','') for n in labels().iter('node')]
+            if 'Models installed and verified. Choose a reference WAV.' in visible: break
+            errors = [s for s in visible if s.startswith('Error:')]
+            if errors: raise AssertionError(errors[0])
+            time.sleep(5)
+        else: raise AssertionError('In-app model download timed out')
     adb('root'); adb('wait-for-device')
-    adb('shell','mkdir','-p',f'/data/data/{PKG}/files/models')
-    for name in ('bert10.onnx','converter.onnx','melo.onnx','ref_enc.onnx'):
-        adb('push', str(Path('/tmp/offline-models')/name), f'/data/data/{PKG}/files/models/{name}')
+    if os.getenv('OFFLINE_TEST_DOWNLOAD') != '1':
+        adb('shell','mkdir','-p',f'/data/data/{PKG}/files/models')
+        for name in ('bert10.onnx','converter.onnx','melo.onnx','ref_enc.onnx'):
+            adb('push', str(Path('/tmp/offline-models')/name), f'/data/data/{PKG}/files/models/{name}')
     adb('push','ci/offline_reference.wav',f'/data/data/{PKG}/files/reference.wav')
     owner=adb('shell','stat','-c','%u:%g',f'/data/data/{PKG}/files').strip()
     adb('shell','chown','-R',owner,f'/data/data/{PKG}/files')
