@@ -19,8 +19,8 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
           lines = Path('/tmp/job.log').read_text(errors='replace').splitlines()
-          terms = ('/dev/root', '/dev/sda', 'available', 'mem:', 'swap:', 'emulator:', 'error', 'no space', 'kvm', 'boot')
-          out = [line for line in lines if any(term in line.lower() for term in terms)]
+          terms = ('/dev/root', '/dev/sda', 'available', 'mem:', 'swap:', 'emulator:', 'error', 'no space', 'kvm', 'qemu', 'disk', 'overlay')
+          out = [line for line in lines if 'getprop' not in line and any(term in line.lower() for term in terms)]
           text = '\n'.join(out[-100:])[-12000:]
           for i in range(0, len(text), 3000):
               print('::notice::' + text[i:i+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
