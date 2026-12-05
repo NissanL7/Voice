@@ -46,12 +46,21 @@ def tap(node):
 def click(label, timeout=30): tap(find(label, timeout))
 
 def find_scroll(label):
-    for _ in range(5):
-        try:
-            return find(label, timeout=3)
-        except AssertionError:
-            swipe_up()
+    for direction in (swipe_up, swipe_down):
+        for _ in range(5):
+            try:
+                return find(label, timeout=3)
+            except AssertionError:
+                direction()
     return find(label, timeout=5)
+
+def wait_for_editor(timeout=30):
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        inputs = [n for n in hierarchy().iter('node') if n.get('class') == 'android.widget.EditText']
+        if inputs: return inputs[0]
+        time.sleep(1)
+    raise AssertionError('Rename editor not found')
 
 def text(value): adb('shell', 'input', 'text', value)
 
@@ -116,6 +125,7 @@ def main():
         find('CIimported', timeout=60)
         click('Studio')
         find_scroll('What should your voice say?')
+        find_scroll('Generate speech  ✦')
         if os.getenv('OPENVOICE_REAL_TEST') != '1':
             click('History')
             find('CI fixture', timeout=60)
@@ -128,10 +138,7 @@ def main():
             find('Share AI-generated audio', timeout=30)
             adb('shell', 'input', 'keyevent', '4')
             click('More'); click('Rename')
-            root = hierarchy()
-            inputs = [n for n in root.iter('node') if n.get('class') == 'android.widget.EditText']
-            if not inputs: raise AssertionError('Rename editor not found')
-            tap(inputs[0]); adb('shell', 'input', 'keyevent', '123', *(['67'] * len('CI fixture')))
+            tap(wait_for_editor()); adb('shell', 'input', 'keyevent', '123', *(['67'] * len('CI fixture')))
             text('CIrenamed'); click('Save')
             find('CIrenamed', timeout=60)
             click('More'); click('Delete'); click('Delete')
