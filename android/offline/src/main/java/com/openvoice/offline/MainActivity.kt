@@ -4,6 +4,8 @@ import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
 import android.media.MediaPlayer
+import android.text.Editable
+import android.text.TextWatcher
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -65,7 +67,16 @@ class MainActivity : Activity() {
         }
         label("Reference must be a clear 6–60 second uncompressed WAV. MP3 and M4A are not supported in this preview.")
         consent = CheckBox(this).apply { text = "I own this voice or have explicit permission to use it."; root.addView(this) }
-        input = EditText(this).apply { hint = "Enter English text (up to 300 characters)"; minLines = 3; maxLines = 6; root.addView(this) }
+        input = EditText(this).apply { hint = "Enter English text (up to 1,000 words)"; minLines = 3; maxLines = 6; root.addView(this) }
+        val counter = label("0 / 1,000 words • maximum 12,000 characters")
+        input.addTextChangedListener(object : TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                val words = countWords(s?.toString().orEmpty())
+                counter.text = "$words / 1,000 words • maximum 12,000 characters"
+            }
+            override fun afterTextChanged(s: Editable?) {}
+        })
         speedLabel = label("Speed: 1.0×")
         speed = SeekBar(this).apply { max = 15; progress = 5; root.addView(this); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { speedLabel.text = "Speed: ${String.format(java.util.Locale.US, "%.1f", .5f + p / 10f)}×" }
@@ -154,12 +165,14 @@ class MainActivity : Activity() {
             "Export complete. Disclose that the audio is AI-generated."
         }
     }
+    private fun countWords(text: String): Int = Regex("(?U)\\S+").findAll(text).count()
     private fun generateAudio() {
         val text = input.text.toString().trim(); val speedValue = .5f + speed.progress / 10f
         if (!consent.isChecked) { refresh("Confirm permission before generating."); return }
-        if (text.isBlank() || text.length > 300) { refresh("Enter 1–300 characters of English text."); return }
+        if (countWords(text) !in 1..1000) { refresh("Enter 1–1,000 words of English text."); return }
+        if (text.codePointCount(0, text.length) > 12000) { refresh("Text must not exceed 12,000 characters."); return }
         player?.release(); player = null
-        task("Loading models and generating on your phone. Keep the app open; this may take several minutes…") {
+        task("Loading models and generating on your phone. Keep the app open; long texts can take many minutes…") {
             verifyAll(); prepareData()
             val temp = File(filesDir, "generated.tmp.wav"); temp.delete()
             try {

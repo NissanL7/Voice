@@ -64,12 +64,17 @@ def main():
     adb('shell','am','start','-n',PKG+'/.MainActivity')
     find('Ready. Choose a reference WAV and enter English text.',timeout=120)
     scroll(); tap(find('I own this voice or have explicit permission to use it.'))
-    field=find('Enter English text (up to 300 characters)')
-    tap(field); adb('shell','input','text','Hello%sworld.')
+    field=find('Enter English text (up to 1,000 words)')
+    tap(field)
+    word_count = int(os.getenv('OFFLINE_TEST_WORDS', '2'))
+    phrase = 'Hello%sworld.' if word_count == 2 else '%s'.join(['go'] * word_count)
+    adb('shell','input','text',phrase)
     adb('shell','input','keyevent','4')
+    if word_count != 2:
+        find(f'{word_count} / 1,000 words • maximum 12,000 characters')
     scroll(); tap(find('Generate on phone'))
     scroll_top()
-    deadline = time.monotonic() + 900
+    deadline = time.monotonic() + (1800 if word_count > 2 else 900)
     while time.monotonic() < deadline:
         visible = [n.get('text','') for n in labels().iter('node')]
         if 'Finished. Play or export your AI-generated audio.' in visible: break
@@ -82,7 +87,7 @@ def main():
     out='/data/data/'+PKG+'/files/generated.wav'
     adb('pull',out,'/tmp/offline-generated.wav')
     data=Path('/tmp/offline-generated.wav').read_bytes()
-    assert data.startswith(b'RIFF') and len(data)>1000, 'Invalid output WAV'
+    assert data.startswith(b'RIFF') and len(data) > (1_000_000 if word_count > 2 else 1000), 'Invalid or unexpectedly short output WAV'
     print('SUCCESS: actual offline English inference generated and played a WAV on the emulator, bytes:',len(data))
 
 if __name__ == '__main__':

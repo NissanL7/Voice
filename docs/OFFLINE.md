@@ -7,7 +7,7 @@ This is a separate Android app (`com.openvoice.offline`), not an update to the s
 1. Install the experimental APK. It supports 64-bit ARM phones (and x86-64 emulators) running Android 8 or later. It is debug-signed, not a production release.
 2. Open the app and tap **Download / verify models** while online. This downloads roughly 426 MB from the public `utyujinn/openvoice-server` GitHub release. All four models are checked against pinned SHA-256 hashes. Keep the app open during the download. Allow additional free storage for the application, temporary downloads, reference and output.
 3. Tap **Choose reference WAV** and select a 6–60 second uncompressed PCM WAV recording (max 20 MiB) of one speaker. This preview does not record audio itself or support MP3/M4A input. Only use your own voice or one whose owner has explicitly agreed.
-4. Confirm permission, enter up to 300 characters of English, and tap **Generate on phone**. Keep the app open. Once the model download is complete, inference does not need the network. Playback and WAV export are available in the app.
+4. Confirm permission, enter up to 1,000 English words (and no more than 12,000 characters), and tap **Generate on phone**. Keep the app open; long passages are split into shorter chunks and can take many minutes, particularly on a phone. Once the model download is complete, inference does not need the network. Playback and WAV export are available in the app.
 5. The delete button removes the private reference and most recent output; exported copies remain. Uninstall the app to remove its downloaded models and private data. Android backups are disabled for this app. Generated audio is not watermarked; disclose that it is AI-generated.
 
 ## Limitations and verification
@@ -19,3 +19,5 @@ The converted model files come from the public `models-v1` release of `utyujinn/
 ## Build
 
 The CI workflow `.github/workflows/offline-android.yml` builds the Rust JNI bridge for both architectures using the Android NDK, builds `:offline:assembleDebug`, and exercises inference on an emulator. It requires Rust, Android SDK/NDK, JDK 17, access to Gradle/Maven and Cargo, and a 64-bit runner. The resulting APK is `android/offline/build/outputs/apk/debug/offline-debug.apk`.
+
+Individual-word pitch and emotion controls are not implemented by this preview. Speed applies to the whole text; chunk boundaries may introduce short pauses.
