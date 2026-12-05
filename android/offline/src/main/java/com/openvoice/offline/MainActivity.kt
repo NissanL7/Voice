@@ -172,7 +172,19 @@ class MainActivity : Activity() {
             "Export complete. Disclose that the audio is AI-generated."
         }
     }
-    private fun countWords(text: String): Int = Regex("(?U)\\S+").findAll(text).count()
+    private fun countWords(text: String): Int {
+        var words = 0
+        var inWord = false
+        var i = 0
+        while (i < text.length) {
+            val cp = text.codePointAt(i)
+            val whitespace = Character.isWhitespace(cp) || Character.isSpaceChar(cp)
+            if (!whitespace && !inWord) words++
+            inWord = !whitespace
+            i += Character.charCount(cp)
+        }
+        return words
+    }
     private fun generateAudio() {
         val text = input.text.toString().trim(); val speedValue = .5f + speed.progress / 10f
         if (!consent.isChecked) { refresh("Confirm permission before generating."); return }
