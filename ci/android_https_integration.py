@@ -103,6 +103,8 @@ def main():
         find('Voice saved', timeout=90)
         click('Library')
         find('CIimported', timeout=60)
+        click('Studio')
+        find_scroll('What should your voice say?')
         if os.getenv('OPENVOICE_REAL_TEST') != '1':
             click('History')
             find('CI fixture', timeout=60)
