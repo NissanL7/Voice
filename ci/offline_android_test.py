@@ -32,7 +32,13 @@ def tap(node):
 
 def scroll(): adb('shell','input','swipe','300','500','300','200','500')
 def scroll_top():
-    for _ in range(3): adb('shell','input','swipe','300','200','300','520','400')
+    for _ in range(7): adb('shell','input','swipe','300','200','300','520','400')
+
+def find_scroll(text):
+    for _ in range(8):
+        try: return find(text, timeout=2)
+        except AssertionError: scroll()
+    return find(text, timeout=10)
 
 def main():
     apk='android/offline/build/outputs/apk/debug/offline-debug.apk'
@@ -63,8 +69,8 @@ def main():
     adb('shell','am','force-stop',PKG)
     adb('shell','am','start','-n',PKG+'/.MainActivity')
     find('Ready. Choose a reference WAV and enter English text.',timeout=120)
-    scroll(); tap(find('I own this voice or have explicit permission to use it.'))
-    field=find('Enter English text (up to 1,000 words)')
+    scroll(); tap(find_scroll('I own this voice or have explicit permission to use it.'))
+    field=find_scroll('Enter text (up to 1,000 words)')
     print('Editor bounds:', field.get('bounds'))
     tap(field)
     word_count = int(os.getenv('OFFLINE_TEST_WORDS', '2'))
@@ -85,8 +91,8 @@ def main():
     adb('shell','input','keyevent','4')
     if word_count != 2:
         scroll()
-        find(f'{word_count} / 1,000 words • maximum 12,000 characters')
-    scroll(); tap(find('Generate on phone'))
+        find_scroll(f'{word_count} / 1,000 words • maximum 12,000 characters')
+    scroll(); tap(find_scroll('Generate on phone'))
     scroll_top()
     deadline = time.monotonic() + (1800 if word_count > 2 else 900)
     while time.monotonic() < deadline:
@@ -96,7 +102,7 @@ def main():
         if errors: raise AssertionError(errors[0])
         time.sleep(4)
     else: raise AssertionError('Offline generation timed out')
-    scroll(); scroll(); tap(find('Play last output'))
+    scroll(); scroll(); tap(find_scroll('Play last output'))
     scroll_top(); find('Playing generated audio.')
     out='/data/data/'+PKG+'/files/generated.wav'
     adb('pull',out,'/tmp/offline-generated.wav')

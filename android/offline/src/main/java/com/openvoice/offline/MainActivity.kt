@@ -10,6 +10,12 @@ import android.os.Bundle
 import android.view.Gravity
 import android.view.View
 import android.widget.*
+import com.k2fsa.sherpa.onnx.OfflineTts
+import com.k2fsa.sherpa.onnx.OfflineTtsConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsModelConfig
+import com.k2fsa.sherpa.onnx.OfflineTtsVitsModelConfig
+import org.apache.commons.compress.archivers.tar.TarArchiveInputStream
+import org.apache.commons.compress.compressors.bzip2.BZip2CompressorInputStream
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import java.io.File
@@ -19,7 +25,8 @@ import java.util.concurrent.TimeUnit
 
 object NativeEngine {
     init { System.loadLibrary("openvoice_mobile") }
-    @JvmStatic external fun generate(models: String, data: String, ort: String, reference: String, output: String, text: String, speed: Float): String
+    @JvmStatic external fun generate(models: String, data: String, ort: String, reference: String, output: String, before: String, selected: String, after: String, speed: Float, pitch: Float): String
+    @JvmStatic external fun convertHindi(models: String, data: String, ort: String, reference: String, work: String, output: String, factors: String): String
 }
 
 /** English-only offline experiment, deliberately separate from the server-backed app. */
@@ -31,6 +38,8 @@ class MainActivity : Activity() {
     private lateinit var consent: CheckBox
     private lateinit var generate: Button
     private lateinit var modelsButton: Button
+    private lateinit var hindiButton: Button
+    private lateinit var languageChoice: Spinner
     private lateinit var importButton: Button
     private lateinit var playButton: Button
     private lateinit var exportButton: Button
@@ -38,8 +47,13 @@ class MainActivity : Activity() {
     private lateinit var speedLabel: TextView
     private var busy = false
     private var player: MediaPlayer? = null
+    private var pitchStart = -1
+    private var pitchEnd = -1
+    private lateinit var pitchLabel: TextView
+    private lateinit var pitchChoice: Spinner
     private val modelDir get() = File(filesDir, "models")
     private val textDataDir get() = File(filesDir, "textdata")
+    private val hindiDir get() = File(filesDir, "hindi-model/vits-piper-hi_IN-pratham-medium-int8")
     private val reference get() = File(filesDir, "reference.wav")
     private val output get() = File(filesDir, "generated.wav")
     private data class Model(val name: String, val size: Long, val sha256: String)
@@ -57,10 +71,16 @@ class MainActivity : Activity() {
         fun label(s: String, size: Float = 16f): TextView = TextView(this).apply { text = s; textSize = size; setPadding(0, 12, 0, 8); root.addView(this) }
         fun button(s: String, action: () -> Unit): Button = Button(this).apply { text = s; root.addView(this); setOnClickListener { if (!busy) action() } }
         label("OpenVoice Offline", 26f)
-        label("Experimental • English only • no server", 16f)
+        label("Experimental • English & Hindi • no server", 16f)
         label("Download approximately 426 MB of model files once from a third-party GitHub release. Generation then runs on this phone; speed and memory use are unverified. Use only a voice you own or have permission to use.")
         status = label("Checking model files…")
         modelsButton = button("Download / verify models") { downloadModels() }
+        hindiButton = button("Download Hindi model") { downloadHindi() }
+        label("Hindi uses an extra ~21 MB model download. Its dataset is marked non-commercial; model and output licensing is not fully clear. Test for personal use only pending license review.")
+        languageChoice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("English", "Hindi (experimental)"))
+            root.addView(this)
+        }
         importButton = button("Choose reference WAV") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE) }
             startActivityForResult(intent, 10)
@@ -68,7 +88,7 @@ class MainActivity : Activity() {
         label("Reference must be a clear 6–60 second uncompressed WAV. MP3 and M4A are not supported in this preview.")
         consent = CheckBox(this).apply { text = "I own this voice or have explicit permission to use it."; root.addView(this) }
         input = EditText(this).apply {
-            hint = "Enter English text (up to 1,000 words)"
+            hint = "Enter text (up to 1,000 words)"
             gravity = Gravity.TOP or Gravity.START
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             isVerticalScrollBarEnabled = true
@@ -79,11 +99,33 @@ class MainActivity : Activity() {
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
             override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                pitchStart = -1; pitchEnd = -1
+                if (::pitchLabel.isInitialized) pitchLabel.text = "No words marked for pitch."
                 val words = countWords(s?.toString().orEmpty())
                 counter.text = "$words / 1,000 words • maximum 12,000 characters"
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        pitchLabel = label("No words marked for pitch.")
+        button("Mark selected words for pitch") {
+            val a = minOf(input.selectionStart, input.selectionEnd)
+            val b = maxOf(input.selectionStart, input.selectionEnd)
+            if (a < 0 || a >= b || input.text.substring(a, b).isBlank()) {
+                refresh("Select a word or phrase in the text first, then tap Mark selected words.")
+            } else if ((a > 0 && a < input.text.length && Character.isLowSurrogate(input.text[a])) ||
+                       (b > 0 && b < input.text.length && Character.isLowSurrogate(input.text[b]))) {
+                refresh("Select whole characters for the pitch effect.")
+            } else {
+                pitchStart = a; pitchEnd = b
+                pitchLabel.text = "Marked ${b - a} characters for pitch. Editing the text clears the selection."
+            }
+        }
+        pitchChoice = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
+                listOf("Selected words: normal pitch", "Selected words: higher pitch", "Selected words: lower pitch"))
+            root.addView(this)
+        }
+        label("Pitch is an audio effect, not emotion. Higher pitch also makes the marked phrase faster; lower pitch makes it slower.")
         speedLabel = label("Speed: 1.0×")
         speed = SeekBar(this).apply { max = 15; progress = 5; root.addView(this); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { speedLabel.text = "Speed: ${String.format(java.util.Locale.US, "%.1f", .5f + p / 10f)}×" }
@@ -105,7 +147,7 @@ class MainActivity : Activity() {
     }
     private fun refresh(message: String) {
         status.text = message
-        modelsButton.isEnabled = !busy; importButton.isEnabled = !busy
+        modelsButton.isEnabled = !busy; hindiButton.isEnabled = !busy; importButton.isEnabled = !busy
         generate.isEnabled = !busy && reference.exists()
         playButton.isEnabled = !busy && output.exists(); exportButton.isEnabled = !busy && output.exists()
     }
@@ -152,6 +194,95 @@ class MainActivity : Activity() {
         }
         prepareData(); verifyAll(); "Models installed and verified. Choose a reference WAV."
     }
+    private fun hindiReady(): Boolean = File(hindiDir, ".complete").isFile &&
+        File(hindiDir, "hi_IN-pratham-medium.onnx").isFile && File(hindiDir, "tokens.txt").isFile &&
+        File(hindiDir, "espeak-ng-data/hi_dict").isFile
+
+    private fun downloadHindi() = task("Downloading the experimental Hindi model (~21 MB)…") {
+        if (hindiReady()) return@task "Hindi model already installed."
+        val archive = File(cacheDir, "hindi-model.part")
+        val staging = File(filesDir, "hindi-staging")
+        archive.delete(); staging.deleteRecursively(); staging.mkdirs()
+        val expectedSize = 20987965L
+        try {
+            val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2"
+            http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                check(response.isSuccessful) { "Hindi download failed: HTTP ${response.code}" }
+                val body = response.body ?: error("Empty Hindi model download")
+                body.byteStream().use { source -> archive.outputStream().use { dest ->
+                    val buffer = ByteArray(65536); var total = 0L
+                    while (true) { val n = source.read(buffer); if (n < 0) break; total += n; check(total <= expectedSize) { "Unexpected Hindi download size" }; dest.write(buffer, 0, n) }
+                } }
+            }
+            check(archive.length() == expectedSize && digest(archive) == "20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7") { "Hindi model checksum mismatch" }
+            val root = staging.canonicalFile
+            var total = 0L; var count = 0
+            TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered())).use { tar ->
+                while (true) {
+                    val entry = tar.nextTarEntry ?: break
+                    check(++count <= 2000) { "Hindi model archive contains too many files" }
+                    val dest = File(root, entry.name).canonicalFile
+                    check(dest.path.startsWith(root.path + File.separator)) { "Unsafe Hindi model archive path" }
+                    check(entry.isDirectory || entry.isFile) { "Unsupported Hindi archive entry" }
+                    if (entry.isDirectory) { check(dest.mkdirs() || dest.isDirectory); continue }
+                    total += entry.size; check(entry.size >= 0 && total <= 200L * 1024 * 1024) { "Hindi model archive is too large" }
+                    dest.parentFile?.mkdirs()
+                    dest.outputStream().use { tar.copyTo(it) }
+                }
+            }
+            val extracted = File(staging, "vits-piper-hi_IN-pratham-medium-int8")
+            check(File(extracted, "hi_IN-pratham-medium.onnx").isFile && File(extracted, "tokens.txt").isFile && File(extracted, "espeak-ng-data/hi_dict").isFile) { "Hindi model is incomplete" }
+            File(extracted, ".complete").writeText("verified archive 20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7")
+            val destination = File(filesDir, "hindi-model")
+            destination.deleteRecursively()
+            check(staging.renameTo(destination)) { "Could not install Hindi model" }
+            "Hindi model installed. Select Hindi and enter Devanagari text."
+        } finally { archive.delete(); staging.deleteRecursively() }
+    }
+
+    private fun hindiChunks(text: String): List<String> {
+        if (text.isBlank()) return emptyList()
+        val result = mutableListOf<String>(); val current = StringBuilder()
+        for (word in text.trim().split(Regex("\\s+"))) {
+            check(word.length <= 160) { "A Hindi word is too long; please use shorter words." }
+            if (current.isNotEmpty() && current.length + word.length + 1 > 160) {
+                result.add(current.toString()); current.clear()
+            }
+            if (current.isNotEmpty()) current.append(' ')
+            current.append(word)
+        }
+        if (current.isNotEmpty()) result.add(current.toString())
+        return result
+    }
+
+    private fun generateHindi(before: String, selected: String, after: String, speed: Float, pitch: Float, ort: String, output: File): String {
+        check(hindiReady()) { "Tap Download Hindi model first." }
+        val work = File(cacheDir, "hindi-work")
+        work.deleteRecursively(); check(work.mkdirs()) { "Could not create temporary work folder" }
+        try {
+            val vits = OfflineTtsVitsModelConfig(
+                model = File(hindiDir, "hi_IN-pratham-medium.onnx").absolutePath,
+                tokens = File(hindiDir, "tokens.txt").absolutePath,
+                dataDir = File(hindiDir, "espeak-ng-data").absolutePath)
+            val tts = OfflineTts(config = OfflineTtsConfig(model = OfflineTtsModelConfig(vits = vits, numThreads = 2)))
+            val factors = mutableListOf<Float>()
+            try {
+                // A synthetic sentence from this base voice provides its source embedding;
+                // the actual output still comes from the user's text.
+                val anchor = tts.generate("नमस्ते, यह हमारी आवाज़ का एक छोटा सा परीक्षण है। आपका दिन शुभ हो।", speed = 1.0f)
+                check(anchor.samples.isNotEmpty() && anchor.save(File(work, "anchor.wav").absolutePath)) { "Could not analyze Hindi base voice" }
+                for ((segment, factor) in listOf(before to 1f, selected to pitch, after to 1f)) {
+                    for (chunk in hindiChunks(segment)) {
+                        val audio = tts.generate(chunk, speed = speed)
+                        check(audio.samples.isNotEmpty() && audio.save(File(work, "part-${factors.size}.wav").absolutePath)) { "Hindi base speech generation failed" }
+                        factors.add(factor)
+                    }
+                }
+            } finally { tts.release() }
+            check(factors.isNotEmpty()) { "Enter Hindi text to generate." }
+            return NativeEngine.convertHindi(modelDir.absolutePath, textDataDir.absolutePath, ort, reference.absolutePath, work.absolutePath, output.absolutePath, factors.joinToString(","))
+        } finally { work.deleteRecursively() }
+    }
     override fun onActivityResult(requestCode: Int, resultCode: Int, result: Intent?) {
         super.onActivityResult(requestCode, resultCode, result)
         val uri = result?.data ?: return
@@ -188,14 +319,25 @@ class MainActivity : Activity() {
     private fun generateAudio() {
         val text = input.text.toString().trim(); val speedValue = .5f + speed.progress / 10f
         if (!consent.isChecked) { refresh("Confirm permission before generating."); return }
-        if (countWords(text) !in 1..1000) { refresh("Enter 1–1,000 words of English text."); return }
+        if (countWords(text) !in 1..1000) { refresh("Enter 1–1,000 words of text."); return }
         if (text.codePointCount(0, text.length) > 12000) { refresh("Text must not exceed 12,000 characters."); return }
+        val pitch = when (pitchChoice.selectedItemPosition) { 1 -> 1.26f; 2 -> 0.794f; else -> 1f }
+        val hindi = languageChoice.selectedItemPosition == 1
+        val raw = input.text.toString()
+        if (pitch != 1f && (pitchStart < 0 || pitchEnd <= pitchStart || pitchEnd > raw.length)) {
+            refresh("Select and mark a word or phrase before using the pitch effect."); return
+        }
+        val before = if (pitch == 1f) raw else raw.substring(0, pitchStart)
+        val selected = if (pitch == 1f) "" else raw.substring(pitchStart, pitchEnd)
+        val after = if (pitch == 1f) "" else raw.substring(pitchEnd)
         player?.release(); player = null
         task("Loading models and generating on your phone. Keep the app open; long texts can take many minutes…") {
             verifyAll(); prepareData()
             val temp = File(filesDir, "generated.tmp.wav"); temp.delete()
             try {
-                val error = NativeEngine.generate(modelDir.absolutePath, textDataDir.absolutePath, File(applicationInfo.nativeLibraryDir, "libonnxruntime.so").absolutePath, reference.absolutePath, temp.absolutePath, text, speedValue)
+                val ort = File(applicationInfo.nativeLibraryDir, "libonnxruntime.so").absolutePath
+                val error = if (hindi) generateHindi(before, selected, after, speedValue, pitch, ort, temp) else
+                    NativeEngine.generate(modelDir.absolutePath, textDataDir.absolutePath, ort, reference.absolutePath, temp.absolutePath, before, selected, after, speedValue, pitch)
                 check(error.isEmpty()) { error }
                 check(temp.renameTo(output)) { "Could not save output" }
                 "Finished. Play or export your AI-generated audio."

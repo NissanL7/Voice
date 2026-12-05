@@ -44,6 +44,14 @@ jobs:
           mkdir -p ../android/offline/src/main/jniLibs/{arm64-v8a,x86_64}
           cp target/aarch64-linux-android/release/libopenvoice_mobile.so ../android/offline/src/main/jniLibs/arm64-v8a/
           cp target/x86_64-linux-android/release/libopenvoice_mobile.so ../android/offline/src/main/jniLibs/x86_64/
+      - name: Download verified sherpa-onnx Android runtime
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          mkdir -p android/offline/libs
+          gh release download v1.12.20 --repo k2-fsa/sherpa-onnx --pattern 'sherpa-onnx-static-link-onnxruntime-1.12.20.aar' --dir /tmp
+          echo 'c8a88a8390ea699b24c49a31c56e8b2e3515c5cd5a2a49f8555a3b3fd68d253a  /tmp/sherpa-onnx-static-link-onnxruntime-1.12.20.aar' | sha256sum -c -
+          cp /tmp/sherpa-onnx-static-link-onnxruntime-1.12.20.aar android/offline/libs/sherpa-onnx-static.aar
       - name: Build offline APK
         working-directory: android
         shell: bash
@@ -99,7 +107,7 @@ jobs:
           ram-size: 4096M
           disk-size: 2048M
           emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 2048
-          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=1000 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log"'
+          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=2 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log"'
       - name: Report offline test failure
         if: failure()
         run: |

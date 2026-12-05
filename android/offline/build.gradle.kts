@@ -9,8 +9,8 @@ android {
         applicationId = "com.openvoice.offline"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0-experimental"
+        versionCode = 3
+        versionName = "0.3.0-experimental"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes { release { isMinifyEnabled = false } }
@@ -19,6 +19,8 @@ android {
     packaging { jniLibs { useLegacyPackaging = true } }
 }
 dependencies {
+    implementation(files("libs/sherpa-onnx-static.aar"))
+    implementation("org.apache.commons:commons-compress:1.27.1")
     implementation("com.microsoft.onnxruntime:onnxruntime-android:1.20.0")
     implementation("com.squareup.okhttp3:okhttp:4.12.0")
 }
