@@ -1,0 +1,8 @@
+# Only code needed by the image; never send recordings or secrets to the daemon.
+*
+!Dockerfile
+!requirements-api.txt
+!app/
+!app/**
+app/__pycache__/
+app/**/*.pyc
