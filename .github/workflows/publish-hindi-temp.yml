@@ -1,0 +1,37 @@
+name: Publish verified Hindi preview
+on: push
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: contains(github.event.head_commit.message, '[publish-hindi-preview]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.ref_name }}
+      - name: Download exact tested APK
+        uses: actions/download-artifact@v4
+        with:
+          name: openvoice-offline-experimental-apk
+          path: /tmp/hindi-preview
+          github-token: ${{ github.token }}
+          run-id: 47502676138
+      - name: Publish and preserve APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          find /tmp/hindi-preview -type f -printf '%p %s bytes\n'
+          apk=$(find /tmp/hindi-preview -name '*.apk' -type f | head -1)
+          test -n "$apk"
+          mkdir -p deliverables
+          cp "$apk" deliverables/OpenVoice-Offline-English-Hindi-experimental.apk
+          sha256sum deliverables/OpenVoice-Offline-English-Hindi-experimental.apk | tee /tmp/hindi-sha.txt
+          gh release create v0.4.0-offline-hindi-preview deliverables/OpenVoice-Offline-English-Hindi-experimental.apk --target "$GITHUB_SHA" --prerelease --title 'Offline English + Hindi experimental preview' --notes 'Debug-signed engineering preview. Uses on-device Piper Hindi plus OpenVoice conversion. English and Hindi were exercised on an x86-64 emulator; no physical phone, pronunciation or voice-quality testing. Hindi model dataset is marked non-commercial; model/output license and speaker-consent questions remain, so use for personal testing only. Download both the base and Hindi models in the app. Pitch is an effect, not emotion. Export audio before uninstalling: debug signatures may differ between releases, and uninstall removes private data.'
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add -f deliverables/OpenVoice-Offline-English-Hindi-experimental.apk
+          git commit -m 'Preserve tested offline Hindi preview APK'
+          git push origin "HEAD:$GITHUB_REF_NAME"
