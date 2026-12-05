@@ -52,7 +52,7 @@ The official Hugging Face checkpoint files were downloaded on the hosted runner;
 
 ## Optional CPU container
 
-The `backend/Dockerfile` packages the same upstream engines and CPU PyTorch on Debian 12. It was built and its HTTPS health/profile routes exercised in CI; model inference on this image should also be validated on your host. It runs as UID 10001, and the model directory must already contain the checkpoints above. For example, from the repository root:
+The `backend/Dockerfile` packages the same upstream engines and CPU PyTorch on Debian 12. It was built and exercised with real English inference in the Android end-to-end CI test; validate it on your own host as well. It runs as UID 10001, and the model directory must already contain the checkpoints above. For example, from the repository root:
 
 ```sh
 docker build -t openvoice-backend ./backend
