@@ -14,45 +14,29 @@ jobs:
       - uses: actions/setup-python@v5
         with:
           python-version: '3.9'
-      - name: Install real inference dependencies
+      - name: Build real CPU backend image and download official checkpoints
         shell: bash
         run: |
-          set +e
-          (
-            set -e
-            sudo apt-get update -qq
-            sudo apt-get install -y -qq ffmpeg pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev
-            pip install 'Cython<3' wheel
-            pip install av==10.0.0 --no-build-isolation
-            pip install torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu
-            pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23' 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a' -r backend/requirements-api.txt
-            python -m unidic download
-            python -m nltk.downloader averaged_perceptron_tagger_eng punkt_tab cmudict
-            pip check
-            python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='/tmp/openvoice-model/checkpoints_v2', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
-            git clone --depth 1 https://github.com/myshell-ai/OpenVoice.git /tmp/openvoice-demo
-          ) 2>&1 | tee /tmp/real-setup.log
-          status=${PIPESTATUS[0]}
-          if [ "$status" -ne 0 ]; then
-            python - <<'PY'
-          from pathlib import Path
-          text = '\n'.join(Path('/tmp/real-setup.log').read_text(errors='replace').splitlines()[-60:])[-12000:]
-          for start in range(0, len(text), 3000):
-              print('::error::' + text[start:start+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
-          PY
-          fi
-          exit "$status"
+          set -euo pipefail
+          docker build -t openvoice-ci backend
+          mkdir -p "$RUNNER_TEMP/models" "$RUNNER_TEMP/data"
+          docker run --rm --user "$(id -u):$(id -g)" -e HOME=/tmp -v "$RUNNER_TEMP/models:/models" --entrypoint python openvoice-ci -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='/models', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
+          git clone --depth 1 https://github.com/myshell-ai/OpenVoice.git /tmp/openvoice-demo
       - name: Start real HTTPS API with authorized upstream demo reference
         shell: bash
         run: |
           set -euo pipefail
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq ffmpeg
           openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=10.0.2.2' -addext 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$RUNNER_TEMP/server-key.pem" -out "$RUNNER_TEMP/server-cert.pem" 2>/dev/null
           openssl rand -hex 24 > "$RUNNER_TEMP/token"
           TOKEN=$(cat "$RUNNER_TEMP/token")
           echo "::add-mask::$TOKEN"
           ffmpeg -v error -y -i /tmp/openvoice-demo/resources/example_reference.mp3 -t 20 -ac 1 -ar 16000 "$RUNNER_TEMP/reference.wav"
-          cd backend
-          OPENVOICE_API_TOKEN="$TOKEN" OPENVOICE_DATA="$RUNNER_TEMP/data" OPENVOICE_CHECKPOINTS=/tmp/openvoice-model/checkpoints_v2 OPENVOICE_DEVICE=cpu nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8443 --ssl-keyfile "$RUNNER_TEMP/server-key.pem" --ssl-certfile "$RUNNER_TEMP/server-cert.pem" > "$RUNNER_TEMP/api.log" 2>&1 &
+          docker run -d --name openvoice-ci-server --user "$(id -u):$(id -g)" -p 8443:8443 \
+            -e "OPENVOICE_API_TOKEN=$TOKEN" -e OPENVOICE_DATA=/shared/data -e OPENVOICE_CHECKPOINTS=/models -e OPENVOICE_DEVICE=cpu -e HOME=/tmp \
+            -v "$RUNNER_TEMP:/shared" -v "$RUNNER_TEMP/models:/models:ro" openvoice-ci \
+            uvicorn app.main:app --host 0.0.0.0 --port 8443 --ssl-keyfile /shared/server-key.pem --ssl-certfile /shared/server-cert.pem
           for i in $(seq 1 30); do
             if curl --silent --fail --cacert "$RUNNER_TEMP/server-cert.pem" -H "Authorization: Bearer $TOKEN" https://127.0.0.1:8443/api/v1/health >/dev/null; then break; fi
             sleep 1
@@ -81,12 +65,10 @@ jobs:
       - name: Report backend errors if test failed
         if: failure()
         run: |
-          if [ -f "$RUNNER_TEMP/api.log" ]; then
-            python - <<'PY'
-          import os
+          docker logs openvoice-ci-server > /tmp/api.log 2>&1 || true
+          python - <<'PY'
           from pathlib import Path
-          text = Path(os.environ['RUNNER_TEMP'], 'api.log').read_text(errors='replace')[-12000:]
+          text = Path('/tmp/api.log').read_text(errors='replace')[-12000:]
           for i in range(0, len(text), 3000):
               print('::error::' + text[i:i+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
           PY
-          fi
