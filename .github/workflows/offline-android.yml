@@ -29,6 +29,8 @@ jobs:
           ndk=$(ls -d "$ANDROID_HOME"/ndk/* | sort -V | tail -1)
           echo "NDK=$ndk"
           bin="$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin"
+          export AR_aarch64_linux_android="$bin/llvm-ar"
+          export AR_x86_64_linux_android="$bin/llvm-ar"
           export CC_aarch64_linux_android="$bin/aarch64-linux-android26-clang"
           export CC_x86_64_linux_android="$bin/x86_64-linux-android26-clang"
           export CARGO_TARGET_AARCH64_LINUX_ANDROID_LINKER="$CC_aarch64_linux_android"
