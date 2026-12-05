@@ -11,6 +11,10 @@ A self-hosted Android voice studio in progress. The Android client sends referen
 - `docs/BACKEND.md`: setup, checkpoints, security, limitations and hardware notes.
 - `docs/API.md`: HTTP API and examples.
 
+## Experimental offline English app
+
+A separate English-only Android preview can run real MeloTTS and OpenVoice V2 locally, without a server after a one-time model download. It has passed an x86-64 emulator inference test but has not been tested on a physical phone. See [the offline guide](docs/OFFLINE.md) for setup, limitations and privacy.
+
 ## Install the debug APK
 
 Download [OpenVoice-Studio-debug.apk](deliverables/OpenVoice-Studio-debug.apk) (Android 8.0 / API 26 or newer) and open it on your phone, or run `adb install deliverables/OpenVoice-Studio-debug.apk`. Android may ask you to allow installation from the source you used. This is a debug-signed build, not a Play Store release; uninstall a build signed with a different key before installing it. SHA-256: `1d36020ec5060e3faab32ca1cf0b716a19ab7700117ecc5b2e37c02d3617b625`.
