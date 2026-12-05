@@ -2,7 +2,7 @@
 
 A self-hosted Android voice studio in progress. The Android client sends reference audio and text to a personal Python server; inference is **not** performed on the phone. The backend implements the OpenVoice V2 + MeloTTS pipeline from the official V2 notebook, not a third-party voice API.
 
-> **Status: debug build, not a verified production release.** The Android debug APK compiled on GitHub Actions, API tests pass with a stubbed engine, and WAV/MP3/M4A decoding was exercised with FFmpeg. An end-to-end English generation test passed using real OpenVoice V2 and MeloTTS on a hosted CPU runner. The APK also installed and launched on an Android 15 emulator. Physical-device behavior, full Android-to-server integration, the other languages and audio quality still need validation. Do not deploy the backend as a production service without completing the checks below and an independent security review.
+> **Status: debug build, not a verified production release.** The Android debug APK compiled on GitHub Actions, API tests pass with a stubbed engine, and WAV/MP3/M4A decoding was exercised with FFmpeg. Real OpenVoice V2 and MeloTTS inference passed through the API for English, Spanish, French, Chinese, Japanese and Korean on a hosted CPU runner. The APK installed and launched on an Android 15 emulator, and an Android 9 emulator connected to the real HTTPS API and exercised voice listing, preview playback and deletion. Physical-device behavior, full Android-to-model integration and audio quality still need validation. Do not deploy the backend as a production service without completing the checks below and an independent security review.
 
 ## What's here
 
@@ -32,7 +32,7 @@ Use only voices you own or have explicit permission to use. Do not use this proj
 
 ## Verification remaining
 
-- Validate real inference for each intended language on your own hardware; verify speed and listening quality. An English end-to-end test passed on a hosted CPU runner.
+- Verify speed and listening quality on your own hardware. Real API inference passed for all six supported languages on a hosted CPU runner.
 - Test microphone permissions, import, upload, playback, seeking, sharing, export, cancellations, network failures and delete-all on physical phones/tablets.
 - Load-test, assess hardware/memory requirements, add production monitoring, durable worker management, isolation, authentication/authorization and a security review before exposure to any untrusted network. Current backend is designed for a single trusted owner and a single server process.
 
@@ -44,4 +44,4 @@ pip install -r requirements-api.txt pytest httpx
 python -m pytest -q
 ```
 
-The tests stub the model and some decoder calls; an additional test exercises installed FFmpeg codecs when available. They do not verify real voice inference. `.github/workflows/verify.yml` built the debug APK and passed API tests on GitHub Actions. The separate real-model smoke test in `backend/scripts/real_model_smoke.py` has passed end to end for English on the hosted CPU runner; results for other languages are pending.
+The tests stub the model and some decoder calls; an additional test exercises installed FFmpeg codecs when available. They do not verify real voice inference. `.github/workflows/verify.yml` built the debug APK and passed API tests on GitHub Actions. The separate real-model smoke test in `backend/scripts/real_model_smoke.py` has passed for all six supported languages on the hosted CPU runner.

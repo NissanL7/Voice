@@ -84,6 +84,7 @@ def main():
         try:
             click('test-reference.wav', timeout=8)
         except AssertionError:
+            click('Show roots', timeout=10)
             click('Downloads', timeout=10)
             click('test-reference.wav', timeout=15)
         find('Preview', timeout=30)

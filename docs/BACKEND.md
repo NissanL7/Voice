@@ -48,7 +48,7 @@ checkpoints_v2/converter/checkpoint.pth
 checkpoints_v2/base_speakers/ses/*.pth
 ```
 
-The official Hugging Face checkpoint files were downloaded on the hosted runner; they are not included in this repository. A real English inference test passed on that runner; validate other languages and your own hardware separately. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
+The official Hugging Face checkpoint files were downloaded on the hosted runner; they are not included in this repository. Real API inference passed on that runner for English, Spanish, French, Chinese, Japanese and Korean; validate quality and performance on your own hardware separately. Verify the origin and integrity of downloaded assets before use; only load checkpoints from trusted sources, since PyTorch checkpoints can contain executable pickle data.
 
 ## Run
 
