@@ -67,7 +67,14 @@ class MainActivity : Activity() {
         }
         label("Reference must be a clear 6–60 second uncompressed WAV. MP3 and M4A are not supported in this preview.")
         consent = CheckBox(this).apply { text = "I own this voice or have explicit permission to use it."; root.addView(this) }
-        input = EditText(this).apply { hint = "Enter English text (up to 1,000 words)"; minLines = 3; maxLines = 6; root.addView(this) }
+        input = EditText(this).apply {
+            hint = "Enter English text (up to 1,000 words)"
+            gravity = Gravity.TOP or Gravity.START
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+            isVerticalScrollBarEnabled = true
+            val height = (144 * resources.displayMetrics.density).toInt()
+            root.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height))
+        }
         val counter = label("0 / 1,000 words • maximum 12,000 characters")
         input.addTextChangedListener(object : TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}

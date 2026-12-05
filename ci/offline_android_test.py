@@ -71,6 +71,7 @@ def main():
     adb('shell','input','text',phrase)
     adb('shell','input','keyevent','4')
     if word_count != 2:
+        scroll()
         find(f'{word_count} / 1,000 words • maximum 12,000 characters')
     scroll(); tap(find('Generate on phone'))
     scroll_top()
