@@ -38,6 +38,18 @@ jobs:
             sleep 1
           done
           curl --fail --silent --cacert "$RUNNER_TEMP/server-cert.pem" -H "Authorization: Bearer $TOKEN" -F 'name=CI reference' -F 'consent=true' -F "file=@$RUNNER_TEMP/reference.wav" https://127.0.0.1:8443/api/v1/voices >/dev/null
+          # A clearly labelled synthetic fixture exercises history controls. It is
+          # never presented as AI output or used by the production server.
+          python - <<'PY'
+          import os, shutil, sqlite3, uuid
+          from datetime import datetime, timezone
+          from pathlib import Path
+          root = Path(os.environ['RUNNER_TEMP'])
+          audio_id = uuid.uuid4().hex
+          shutil.copyfile(root / 'reference.wav', root / 'data' / 'audio' / (audio_id + '.wav'))
+          with sqlite3.connect(root / 'data' / 'studio.sqlite3') as db:
+              db.execute('INSERT INTO audio VALUES (?,?,?,?,?)', (audio_id, 'CI fixture', datetime.now(timezone.utc).isoformat(), 'EN', 'fixture'))
+          PY
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules

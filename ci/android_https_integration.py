@@ -4,6 +4,7 @@ The API-only workflow uses a synthetic tone as its reference and does not
 simulate AI generation. The real-model workflow uses upstream demo audio and
 continues with genuine inference in android_real_generation.py.
 """
+import os
 import re
 import subprocess
 import sys
@@ -55,6 +56,7 @@ def find_scroll(label):
 def text(value): adb('shell', 'input', 'text', value)
 
 def swipe_up(): adb('shell', 'input', 'swipe', '500', '1450', '500', '500', '500')
+def swipe_down(): adb('shell', 'input', 'swipe', '500', '500', '500', '1450', '500')
 
 def main():
     try:
@@ -78,6 +80,10 @@ def main():
         # Import a synthetic tone through the system document picker. The test
         # asserts consent because this is test-generated audio, not a voice.
         click('Studio')
+        click('● Record')
+        time.sleep(3)
+        click('■ Stop')
+        find('Preview', timeout=30)
         tap(find('Voice name')); text('CIimported')
         adb('shell', 'input', 'keyevent', '4')
         click('Import')
@@ -97,7 +103,27 @@ def main():
         find('Voice saved', timeout=90)
         click('Library')
         find('CIimported', timeout=60)
-        print('HTTPS profile listing, playback, deletion, and SAF import passed.')
+        if os.getenv('OPENVOICE_REAL_TEST') != '1':
+            click('History')
+            find('CI fixture', timeout=60)
+            click('Play')
+            swipe_up(); find('NOW PLAYING', timeout=60)
+            swipe_down(); click('More'); click('Export')
+            click('Save', timeout=30)
+            find('Audio exported', timeout=60)
+            click('More'); click('Share')
+            find('Share AI-generated audio', timeout=30)
+            adb('shell', 'input', 'keyevent', '4')
+            click('More'); click('Rename')
+            root = hierarchy()
+            inputs = [n for n in root.iter('node') if n.get('class') == 'android.widget.EditText']
+            if not inputs: raise AssertionError('Rename editor not found')
+            tap(inputs[0]); adb('shell', 'input', 'keyevent', '123', *(['67'] * len('CI fixture')))
+            text('CIrenamed'); click('Save')
+            find('CIrenamed', timeout=60)
+            click('More'); click('Delete'); click('Delete')
+            find('Nothing here yet.', timeout=60)
+        print('HTTPS profiles, recording, SAF import and consent passed; fixture history controls exercised when enabled.')
     except Exception:
         # Avoid printing potentially sensitive URL/token fields in CI output.
         labels = []

@@ -19,6 +19,7 @@ for i in $(seq 1 120); do
 done
 [ "$(adb shell getprop sys.boot_completed | tr -d '\r')" = 1 ]
 adb install deliverables/OpenVoice-Studio-debug.apk
+adb shell pm grant com.openvoice.studio android.permission.RECORD_AUDIO
 adb push "$RUNNER_TEMP/reference.wav" /sdcard/Download/test-reference.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/test-reference.wav >/dev/null
 if [ "${OPENVOICE_REAL_TEST:-0}" = 1 ]; then
