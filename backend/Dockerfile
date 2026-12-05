@@ -9,7 +9,7 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY requirements-api.txt /app/requirements-api.txt
-RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
+RUN pip install --no-cache-dir --upgrade pip 'setuptools<81' wheel \
     && pip install --no-cache-dir 'Cython<3' 'typing-extensions>=4.8' \
     && pip install --no-cache-dir av==10.0.0 --no-build-isolation \
     && pip install --no-cache-dir torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu \
@@ -19,7 +19,8 @@ RUN pip install --no-cache-dir --upgrade pip setuptools wheel \
        -r /app/requirements-api.txt \
     && python -m unidic download \
     && python -m nltk.downloader -d /opt/nltk_data averaged_perceptron_tagger_eng punkt_tab cmudict \
-    && pip check
+    && pip check \
+    && python -c 'import pkg_resources; from openvoice import se_extractor; from melo.api import TTS'
 COPY app /app/app
 RUN useradd -m -u 10001 studio && mkdir -p /data /models && chown studio:studio /data /models
 ENV NLTK_DATA=/opt/nltk_data OPENVOICE_DATA=/data OPENVOICE_CHECKPOINTS=/models
