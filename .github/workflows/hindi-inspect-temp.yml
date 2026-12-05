@@ -1,0 +1,31 @@
+name: Inspect Hindi model dependencies
+on: push
+permissions:
+  contents: read
+jobs:
+  inspect:
+    if: contains(github.event.head_commit.message, '[inspect-hindi]')
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Inspect upstream release packages
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          mkdir /tmp/release
+          gh release download v1.12.20 --repo k2-fsa/sherpa-onnx --dir /tmp/release --pattern 'sherpa-onnx-static-link-onnxruntime-1.12.20.aar'
+          gh release download tts-models --repo k2-fsa/sherpa-onnx --dir /tmp/release --pattern 'vits-piper-hi_IN-pratham-medium-int8.tar.bz2'
+          cd /tmp/release
+          sha256sum -c <<'SUMS'
+          c8a88a8390ea699b24c49a31c56e8b2e3515c5cd5a2a49f8555a3b3fd68d253a  sherpa-onnx-static-link-onnxruntime-1.12.20.aar
+          20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7  vits-piper-hi_IN-pratham-medium-int8.tar.bz2
+          SUMS
+          unzip -l sherpa-onnx-static-link-onnxruntime-1.12.20.aar | head -30 > /tmp/inspect.txt
+          unzip -p sherpa-onnx-static-link-onnxruntime-1.12.20.aar classes.jar > /tmp/classes.jar || true
+          jar tf /tmp/classes.jar | grep -E 'OfflineTts|Tts' | head -30 >> /tmp/inspect.txt || true
+          tar tjf vits-piper-hi_IN-pratham-medium-int8.tar.bz2 | head -50 >> /tmp/inspect.txt
+          python3 - <<'PY'
+          from pathlib import Path
+          t=Path('/tmp/inspect.txt').read_text()[-6000:]
+          for i in range(0,len(t),3000): print('::notice::'+t[i:i+3000].replace('%','%25').replace('\n','%0A'))
+          PY
