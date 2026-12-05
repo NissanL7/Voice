@@ -21,4 +21,8 @@ done
 adb install deliverables/OpenVoice-Studio-debug.apk
 adb push "$RUNNER_TEMP/reference.wav" /sdcard/Download/test-reference.wav
 adb shell am broadcast -a android.intent.action.MEDIA_SCANNER_SCAN_FILE -d file:///sdcard/Download/test-reference.wav >/dev/null
-python3 ci/android_https_integration.py "$RUNNER_TEMP/token"
+if [ "${OPENVOICE_REAL_TEST:-0}" = 1 ]; then
+  python3 ci/android_real_generation.py "$RUNNER_TEMP/token"
+else
+  python3 ci/android_https_integration.py "$RUNNER_TEMP/token"
+fi

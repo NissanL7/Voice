@@ -1,8 +1,8 @@
 """Exercise the shipped APK against a real HTTPS API on an Android emulator.
 
-The server has no model installed in this test. A synthetic tone is used as the
-reference, and no AI generation is simulated. Model inference is tested
-separately by model-smoke.yml.
+The API-only workflow uses a synthetic tone as its reference and does not
+simulate AI generation. The real-model workflow uses upstream demo audio and
+continues with genuine inference in android_real_generation.py.
 """
 import re
 import subprocess
@@ -65,7 +65,7 @@ def main():
         adb('shell', 'input', 'keyevent', '4')  # dismiss keyboard
         click('Save & connect')
         click('Library')
-        find('CI synthetic reference', timeout=60)
+        find('CI reference', timeout=60)
         click('Play')
         # Player is near the bottom of the scrollable screen.
         swipe_up()

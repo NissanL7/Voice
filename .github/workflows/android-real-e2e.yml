@@ -1,0 +1,88 @@
+name: Android real model end-to-end
+on: [push, workflow_dispatch]
+jobs:
+  real-e2e:
+    if: github.event_name == 'workflow_dispatch' || contains(github.event.head_commit.message, '[android-real]')
+    runs-on: ubuntu-22.04
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.9'
+      - name: Install real inference dependencies
+        shell: bash
+        run: |
+          set +e
+          (
+            set -e
+            sudo apt-get update -qq
+            sudo apt-get install -y -qq ffmpeg pkg-config libavformat-dev libavcodec-dev libavdevice-dev libavutil-dev libavfilter-dev libswscale-dev libswresample-dev
+            pip install 'Cython<3' wheel
+            pip install av==10.0.0 --no-build-isolation
+            pip install torch==2.1.2 torchaudio==2.1.2 --index-url https://download.pytorch.org/whl/cpu
+            pip install 'git+https://github.com/myshell-ai/OpenVoice.git@74a1d147b17a8c3092dd5430504bd83ef6c7eb23' 'git+https://github.com/myshell-ai/MeloTTS.git@209145371cff8fc3bd60d7be902ea69cbdb7965a' -r backend/requirements-api.txt
+            python -m unidic download
+            python -m nltk.downloader averaged_perceptron_tagger_eng punkt_tab cmudict
+            pip check
+            python -c "from huggingface_hub import snapshot_download; snapshot_download(repo_id='myshell-ai/OpenVoiceV2', local_dir='/tmp/openvoice-model/checkpoints_v2', allow_patterns=['converter/*', 'base_speakers/ses/*'])"
+            git clone --depth 1 https://github.com/myshell-ai/OpenVoice.git /tmp/openvoice-demo
+          ) 2>&1 | tee /tmp/real-setup.log
+          status=${PIPESTATUS[0]}
+          if [ "$status" -ne 0 ]; then
+            python - <<'PY'
+          from pathlib import Path
+          text = '\n'.join(Path('/tmp/real-setup.log').read_text(errors='replace').splitlines()[-60:])[-12000:]
+          for start in range(0, len(text), 3000):
+              print('::error::' + text[start:start+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PY
+          fi
+          exit "$status"
+      - name: Start real HTTPS API with authorized upstream demo reference
+        shell: bash
+        run: |
+          set -euo pipefail
+          openssl req -x509 -nodes -newkey rsa:2048 -days 1 -subj '/CN=10.0.2.2' -addext 'subjectAltName=IP:10.0.2.2,IP:127.0.0.1' -addext 'basicConstraints=critical,CA:TRUE' -keyout "$RUNNER_TEMP/server-key.pem" -out "$RUNNER_TEMP/server-cert.pem" 2>/dev/null
+          openssl rand -hex 24 > "$RUNNER_TEMP/token"
+          TOKEN=$(cat "$RUNNER_TEMP/token")
+          echo "::add-mask::$TOKEN"
+          ffmpeg -v error -y -i /tmp/openvoice-demo/resources/example_reference.mp3 -t 20 -ac 1 -ar 16000 "$RUNNER_TEMP/reference.wav"
+          cd backend
+          OPENVOICE_API_TOKEN="$TOKEN" OPENVOICE_DATA="$RUNNER_TEMP/data" OPENVOICE_CHECKPOINTS=/tmp/openvoice-model/checkpoints_v2 OPENVOICE_DEVICE=cpu nohup python -m uvicorn app.main:app --host 0.0.0.0 --port 8443 --ssl-keyfile "$RUNNER_TEMP/server-key.pem" --ssl-certfile "$RUNNER_TEMP/server-cert.pem" > "$RUNNER_TEMP/api.log" 2>&1 &
+          for i in $(seq 1 30); do
+            if curl --silent --fail --cacert "$RUNNER_TEMP/server-cert.pem" -H "Authorization: Bearer $TOKEN" https://127.0.0.1:8443/api/v1/health >/dev/null; then break; fi
+            sleep 1
+          done
+          curl --fail --silent --cacert "$RUNNER_TEMP/server-cert.pem" -H "Authorization: Bearer $TOKEN" -F 'name=CI reference' -F 'consent=true' -F "file=@$RUNNER_TEMP/reference.wav" https://127.0.0.1:8443/api/v1/voices >/dev/null
+      - name: Enable KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+      - name: Test actual Android-to-model generation
+        uses: reactivecircus/android-emulator-runner@v2
+        env:
+          OPENVOICE_REAL_TEST: '1'
+        with:
+          api-level: 28
+          target: google_apis
+          arch: x86_64
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -writable-system
+          disable-animations: true
+          script: bash ci/android_https_integration.sh
+      - name: Report backend errors if test failed
+        if: failure()
+        run: |
+          if [ -f "$RUNNER_TEMP/api.log" ]; then
+            python - <<'PY'
+          import os
+          from pathlib import Path
+          text = Path(os.environ['RUNNER_TEMP'], 'api.log').read_text(errors='replace')[-12000:]
+          for i in range(0, len(text), 3000):
+              print('::error::' + text[i:i+3000].replace('%', '%25').replace('\r', '%0D').replace('\n', '%0A'))
+          PY
+          fi
