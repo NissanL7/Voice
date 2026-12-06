@@ -1,0 +1,27 @@
+name: Publish tested glass UI preview
+on: push
+permissions:
+  contents: write
+  actions: read
+jobs:
+  publish:
+    if: contains(github.event.head_commit.message, '[publish-glass-preview]')
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: openvoice-offline-experimental-apk
+          path: /tmp/offline-apk
+          github-token: ${{ github.token }}
+          run-id: 47629725874
+      - name: Publish verified APK
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          apk=$(find /tmp/offline-apk -name '*.apk' -type f | head -1)
+          test -n "$apk"
+          cp "$apk" /tmp/OpenVoice-Offline-Glass-Import-debug.apk
+          sha256sum /tmp/OpenVoice-Offline-Glass-Import-debug.apk | tee /tmp/sha.txt
+          echo "::notice::$(cat /tmp/sha.txt)"
+          gh release create v0.5.0-offline-glass-preview /tmp/OpenVoice-Offline-Glass-Import-debug.apk --repo "$GITHUB_REPOSITORY" --target 8ef5e2a --prerelease --title 'Offline glass UI and automatic reference import' --notes 'Debug-signed experimental preview. Local MP3/MP4/WAV import converts the first audio track to mono WAV and retains the first 60 seconds; at least six seconds are required. Real MP3 conversion and generation, long MP4 extraction/trimming, WAV conversion, and English and Hindi generation passed on an x86-64 emulator, not on a physical phone. System file picker and all device codecs are not tested. Hindi dataset is marked non-commercial; model/output licensing and consent issues remain. Export your audio before uninstalling: debug signatures may differ between releases, and uninstall removes private data and downloaded models.'
