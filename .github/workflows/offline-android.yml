@@ -55,6 +55,11 @@ jobs:
       - name: Create real import test fixtures
         run: |
           set -euo pipefail
+          exec > >(tee "$RUNNER_TEMP/fixture-build.log") 2>&1
+          if ! command -v ffmpeg >/dev/null; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
           mkdir -p android/offline/src/androidTest/assets
           d=android/offline/src/androidTest/assets
           ffmpeg -hide_banner -loglevel error -y -i ci/offline_reference.wav -c:a pcm_s16le "$d/reference.wav"
@@ -76,7 +81,7 @@ jobs:
           python3 - <<'PY'
           import os
           from pathlib import Path
-          paths = [Path(os.environ['RUNNER_TEMP'])/x for x in ('native-build.log','gradle-build.log')]
+          paths = [Path(os.environ['RUNNER_TEMP'])/x for x in ('native-build.log','fixture-build.log','gradle-build.log')]
           lines = []
           for p in paths:
               if p.exists():
