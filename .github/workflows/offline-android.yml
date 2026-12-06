@@ -74,8 +74,10 @@ jobs:
           set -euo pipefail
           exec > >(tee "$RUNNER_TEMP/qwen-sources.log") 2>&1
           mkdir -p external
-          git clone --quiet https://github.com/Danmoreng/qwen3-tts.cpp.git external/qwen3-tts.cpp
-          git -C external/qwen3-tts.cpp checkout --quiet 4562731dc612cb87b4cd1eedac275a17d1078773
+          git init --quiet external/qwen3-tts.cpp
+          git -C external/qwen3-tts.cpp remote add origin https://github.com/Danmoreng/qwen3-tts.cpp.git
+          git -C external/qwen3-tts.cpp fetch --quiet --depth 1 origin 4562731dc612cb87b4cd1eedac275a17d1078773
+          git -C external/qwen3-tts.cpp checkout --quiet --detach FETCH_HEAD
           git -C external/qwen3-tts.cpp submodule update --init --depth 1
           test "$(git -C external/qwen3-tts.cpp/ggml rev-parse HEAD)" = eced84c86f8b012c752c016f7fe789adea168e1e
       - name: Build offline APK
