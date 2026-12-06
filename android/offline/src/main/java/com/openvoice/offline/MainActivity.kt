@@ -44,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var generate: Button
     private lateinit var modelsButton: Button
     private lateinit var hindiButton: Button
+    private lateinit var hindiFullButton: Button
     private lateinit var qwenButton: Button
     private lateinit var languageChoice: Spinner
     private lateinit var importButton: Button
@@ -60,6 +61,7 @@ class MainActivity : Activity() {
     private val modelDir get() = File(filesDir, "models")
     private val textDataDir get() = File(filesDir, "textdata")
     private val hindiDir get() = File(filesDir, "hindi-model/vits-piper-hi_IN-pratham-medium-int8")
+    private val hindiFullDir get() = File(filesDir, "hindi-model-full/vits-piper-hi_IN-pratham-medium")
     private val qwenDir get() = File(filesDir, "qwen-models")
     private val qwenModels = listOf(
         Model("qwen-talker-0.6b-base-Q4_K_M.gguf", 628905056L, "4b468ec7b1f62b90ef4ca316c0aa57deadfd54b2cf9651703ea753cedaf04226"),
@@ -127,11 +129,13 @@ class MainActivity : Activity() {
         status = label("Checking model files…")
         card("01  ·  Models", "One-time downloads. Inference runs locally after setup.")
         modelsButton = button("Download / verify models") { downloadModels() }
-        hindiButton = button("Download Hindi model") { downloadHindi() }
+        hindiButton = button("Download Hindi model") { downloadHindi(false) }
+        hindiFullButton = button("Download Hindi full-precision model") { downloadHindi(true) }
+        label("Hindi full precision uses the same Piper voice without int8 quantization (~67 MB); it may sound different, but better quality is not guaranteed.")
         qwenButton = button("Download Qwen English model") { downloadQwen() }
         label("Qwen English is experimental, requires an extra ~884 MB download, and may be very slow or run out of memory on this phone. Quality has not yet been compared.")
         label("Main models: ~426 MB. Hindi adds ~21 MB. Hindi model licensing is uncertain; personal, non-commercial testing only.")
-        languageChoice = spinner(listOf("English", "Hindi (experimental)", "English — Qwen (experimental)"))
+        languageChoice = spinner(listOf("English", "Hindi (experimental)", "English — Qwen (experimental)", "Hindi — full precision (experimental)"))
         card("02  ·  Reference voice", "Select a clear recording of one person with their permission.")
         importButton = button("Choose reference audio or video") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -209,10 +213,10 @@ class MainActivity : Activity() {
     }
     private fun refresh(message: String) {
         status.text = message
-        modelsButton.isEnabled = !busy; hindiButton.isEnabled = !busy; qwenButton.isEnabled = !busy; importButton.isEnabled = !busy
+        modelsButton.isEnabled = !busy; hindiButton.isEnabled = !busy; hindiFullButton.isEnabled = !busy; qwenButton.isEnabled = !busy; importButton.isEnabled = !busy
         generate.isEnabled = !busy && reference.exists()
         playButton.isEnabled = !busy && output.exists(); exportButton.isEnabled = !busy && output.exists()
-        listOf(modelsButton, hindiButton, qwenButton, importButton, generate, playButton, exportButton).forEach { it.alpha = if (it.isEnabled) 1f else 0.45f }
+        listOf(modelsButton, hindiButton, hindiFullButton, qwenButton, importButton, generate, playButton, exportButton).forEach { it.alpha = if (it.isEnabled) 1f else 0.45f }
     }
     private fun task(message: String, work: () -> String) {
         busy = true; refresh(message)
@@ -281,18 +285,21 @@ class MainActivity : Activity() {
         }
         "Qwen English models installed. Choose English — Qwen and test with your voice."
     }
-    private fun hindiReady(): Boolean = File(hindiDir, ".complete").isFile &&
-        File(hindiDir, "hi_IN-pratham-medium.onnx").isFile && File(hindiDir, "tokens.txt").isFile &&
-        File(hindiDir, "espeak-ng-data/hi_dict").isFile
+    private fun hindiReady(dir: File): Boolean = File(dir, ".complete").isFile &&
+        File(dir, "hi_IN-pratham-medium.onnx").isFile && File(dir, "tokens.txt").isFile &&
+        File(dir, "espeak-ng-data/hi_dict").isFile
 
-    private fun downloadHindi() = task("Downloading the experimental Hindi model (~21 MB)…") {
-        if (hindiReady()) return@task "Hindi model already installed."
+    private fun downloadHindi(full: Boolean) = task(if (full) "Downloading full-precision Hindi model (~67 MB)…" else "Downloading the experimental Hindi model (~21 MB)…") {
+        val dir = if (full) hindiFullDir else hindiDir
+        if (hindiReady(dir)) return@task if (full) "Hindi full-precision model already installed." else "Hindi model already installed."
         val archive = File(cacheDir, "hindi-model.part")
         val staging = File(filesDir, "hindi-staging")
         archive.delete(); staging.deleteRecursively(); staging.mkdirs()
-        val expectedSize = 20987965L
+        val expectedSize = if (full) 67238438L else 20987965L
+        val name = if (full) "vits-piper-hi_IN-pratham-medium" else "vits-piper-hi_IN-pratham-medium-int8"
+        val sha = if (full) "2084d321e1d2752f2b64ed3012ba27751df01a80da46f52920098cdcb7e35648" else "20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7"
         try {
-            val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/vits-piper-hi_IN-pratham-medium-int8.tar.bz2"
+            val url = "https://github.com/k2-fsa/sherpa-onnx/releases/download/tts-models/$name.tar.bz2"
             http.newCall(Request.Builder().url(url).build()).execute().use { response ->
                 check(response.isSuccessful) { "Hindi download failed: HTTP ${response.code}" }
                 val body = response.body ?: error("Empty Hindi model download")
@@ -301,7 +308,7 @@ class MainActivity : Activity() {
                     while (true) { val n = source.read(buffer); if (n < 0) break; total += n; check(total <= expectedSize) { "Unexpected Hindi download size" }; dest.write(buffer, 0, n) }
                 } }
             }
-            check(archive.length() == expectedSize && digest(archive) == "20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7") { "Hindi model checksum mismatch" }
+            check(archive.length() == expectedSize && digest(archive) == sha) { "Hindi model checksum mismatch" }
             val root = staging.canonicalFile
             var total = 0L; var count = 0
             TarArchiveInputStream(BZip2CompressorInputStream(archive.inputStream().buffered())).use { tar ->
@@ -317,13 +324,13 @@ class MainActivity : Activity() {
                     dest.outputStream().use { tar.copyTo(it) }
                 }
             }
-            val extracted = File(staging, "vits-piper-hi_IN-pratham-medium-int8")
+            val extracted = File(staging, name)
             check(File(extracted, "hi_IN-pratham-medium.onnx").isFile && File(extracted, "tokens.txt").isFile && File(extracted, "espeak-ng-data/hi_dict").isFile) { "Hindi model is incomplete" }
-            File(extracted, ".complete").writeText("verified archive 20f568c56207c13b9a0d9478aec8b7d1449122e618aeebc7211f6abc942b58b7")
-            val destination = File(filesDir, "hindi-model")
+            File(extracted, ".complete").writeText("verified archive $sha")
+            val destination = File(filesDir, if (full) "hindi-model-full" else "hindi-model")
             destination.deleteRecursively()
             check(staging.renameTo(destination)) { "Could not install Hindi model" }
-            "Hindi model installed. Select Hindi and enter Devanagari text."
+            if (full) "Hindi full-precision model installed. Select Hindi — full precision." else "Hindi model installed. Select Hindi and enter Devanagari text."
         } finally { archive.delete(); staging.deleteRecursively() }
     }
 
@@ -342,8 +349,9 @@ class MainActivity : Activity() {
         return result
     }
 
-    private fun generateHindi(before: String, selected: String, after: String, speed: Float, pitch: Float, ort: String, output: File): String {
-        check(hindiReady()) { "Tap Download Hindi model first." }
+    private fun generateHindi(before: String, selected: String, after: String, speed: Float, pitch: Float, ort: String, output: File, full: Boolean): String {
+        val hindiDir = if (full) hindiFullDir else this.hindiDir
+        check(hindiReady(hindiDir)) { if (full) "Tap Download Hindi full-precision model first." else "Tap Download Hindi model first." }
         val work = File(cacheDir, "hindi-work")
         work.deleteRecursively(); check(work.mkdirs()) { "Could not create temporary work folder" }
         try {
@@ -406,7 +414,8 @@ class MainActivity : Activity() {
         if (countWords(text) !in 1..1000) { refresh("Enter 1–1,000 words of text."); return }
         if (text.codePointCount(0, text.length) > 12000) { refresh("Text must not exceed 12,000 characters."); return }
         val pitch = when (pitchChoice.selectedItemPosition) { 1 -> 1.26f; 2 -> 0.794f; else -> 1f }
-        val hindi = languageChoice.selectedItemPosition == 1
+        val fullHindi = languageChoice.selectedItemPosition == 3
+        val hindi = languageChoice.selectedItemPosition == 1 || fullHindi
         val qwen = languageChoice.selectedItemPosition == 2
         if (qwen && (pitch != 1f || speed.progress != 5)) {
             refresh("Qwen preview currently needs normal pitch and 1.0× speed."); return
@@ -429,7 +438,7 @@ class MainActivity : Activity() {
                     NativeEngine.unload()
                     QwenSynthesis.generate(qwenDir, reference, temp, raw)
                     ""
-                } else if (hindi) generateHindi(before, selected, after, speedValue, pitch, ort, temp) else
+                } else if (hindi) generateHindi(before, selected, after, speedValue, pitch, ort, temp, fullHindi) else
                     NativeEngine.generate(modelDir.absolutePath, textDataDir.absolutePath, ort, reference.absolutePath, temp.absolutePath, before, selected, after, speedValue, pitch)
                 check(error.isEmpty()) { error }
                 check(temp.renameTo(output)) { "Could not save output" }
