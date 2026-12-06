@@ -34,7 +34,7 @@ class HindiIntegrationTest {
     }
     @Test fun hindiDownloadAndGenerationWithSelectedPitch() {
         ActivityScenario.launch(MainActivity::class.java).use { scenario ->
-            waitFor(scenario, "Ready. Choose a reference WAV and enter English text.")
+            waitFor(scenario, "Ready. Choose a reference and enter text.")
             scenario.onActivity { activity ->
                 val all = views(activity.window.decorView)
                 all.filterIsInstance<Button>().first { it.text.toString().equals("Download Hindi model", true) }.performClick()

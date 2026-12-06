@@ -187,8 +187,16 @@ class MainActivity : Activity() {
             }.show()
         }
         label("Audio is AI-generated. This preview does not embed a watermark; disclose AI use when sharing.")
-        setContentView(ScrollView(this).apply { isFillViewport = true; addView(root) })
-        task("Checking model files…") { prepareData(); verifyAll(); "Ready. Choose a reference WAV and enter English text." }
+        setContentView(ScrollView(this).apply {
+            isFillViewport = true
+            clipToPadding = false
+            setOnApplyWindowInsetsListener { view, insets ->
+                view.setPadding(0, insets.systemWindowInsetTop, 0, insets.systemWindowInsetBottom)
+                insets
+            }
+            addView(root)
+        })
+        task("Checking model files…") { prepareData(); verifyAll(); "Ready. Choose a reference and enter text." }
     }
     private fun refresh(message: String) {
         status.text = message
@@ -238,7 +246,7 @@ class MainActivity : Activity() {
                 check(temp.renameTo(target)) { "Could not save model" }
             } finally { temp.delete() }
         }
-        prepareData(); verifyAll(); "Models installed and verified. Choose a reference WAV."
+        prepareData(); verifyAll(); "Models installed and verified. Choose a reference."
     }
     private fun hindiReady(): Boolean = File(hindiDir, ".complete").isFile &&
         File(hindiDir, "hi_IN-pratham-medium.onnx").isFile && File(hindiDir, "tokens.txt").isFile &&

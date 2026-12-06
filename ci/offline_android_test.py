@@ -30,9 +30,9 @@ def tap(node):
     x1,y1,x2,y2=map(int,re.findall(r'\d+',node.get('bounds')))
     adb('shell','input','tap',str((x1+x2)//2),str((y1+y2)//2))
 
-def scroll(): adb('shell','input','swipe','300','500','300','200','500')
+def scroll(): adb('shell','input','swipe','20','500','20','200','500')
 def scroll_top():
-    for _ in range(18): adb('shell','input','swipe','300','200','300','520','400')
+    for _ in range(18): adb('shell','input','swipe','20','200','20','520','400')
 
 def find_scroll(text):
     for _ in range(18):
@@ -53,7 +53,7 @@ def main():
         deadline = time.monotonic() + 1200
         while time.monotonic() < deadline:
             visible = [n.get('text','') for n in labels().iter('node')]
-            if 'Models installed and verified. Choose a reference WAV.' in visible: break
+            if 'Models installed and verified. Choose a reference.' in visible: break
             errors = [s for s in visible if s.startswith('Error:')]
             if errors: raise AssertionError(errors[0])
             time.sleep(5)
@@ -68,7 +68,7 @@ def main():
     adb('shell','chown','-R',owner,f'/data/data/{PKG}/files')
     adb('shell','am','force-stop',PKG)
     adb('shell','am','start','-n',PKG+'/.MainActivity')
-    find('Ready. Choose a reference WAV and enter English text.',timeout=120)
+    find('Ready. Choose a reference and enter text.',timeout=120)
     scroll(); tap(find_scroll('I own this voice or have explicit permission to use it.'))
     field=find_scroll('Enter text (up to 1,000 words)')
     print('Editor bounds:', field.get('bounds'))
