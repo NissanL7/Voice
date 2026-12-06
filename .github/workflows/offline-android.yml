@@ -69,6 +69,14 @@ jobs:
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i anullsrc=r=44100:cl=mono -t 8 -codec:a libmp3lame "$d/silent.mp3"
           ffmpeg -hide_banner -loglevel error -y -f lavfi -i color=c=black:s=160x120:r=5 -t 8 -codec:v mpeg4 "$d/video-only.mp4"
           echo 'not an audio file' > "$d/invalid.mp3"
+      - name: Check out pinned Qwen and ggml sources
+        run: |
+          set -euo pipefail
+          mkdir -p external
+          git clone --quiet https://github.com/Danmoreng/qwen3-tts.cpp.git external/qwen3-tts.cpp
+          git -C external/qwen3-tts.cpp checkout --quiet 4562731dc612cb87b4cd1eedac275a17d1078773
+          git -C external/qwen3-tts.cpp submodule update --init --depth 1
+          test "$(git -C external/qwen3-tts.cpp/ggml rev-parse HEAD)" = eced84c86f8b012c752c016f7fe789adea168e1e
       - name: Build offline APK
         working-directory: android
         shell: bash
@@ -110,6 +118,19 @@ jobs:
           42c12d9681b419976463a83eb9e1a0a4175f64d8f5e8de39f265d8c870fb9997  melo.onnx
           ab58edb122c7772394e7528d586479f8a4fa22a25698d9b14323f2919689cc45  ref_enc.onnx
           SUMS
+      - name: Download and verify Qwen reference models for test
+        run: |
+          set -euo pipefail
+          mkdir -p /tmp/qwen-models
+          base=https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/968442208ea86f312b6b67ac8ef0c1b551967e35
+          for f in qwen-talker-0.6b-base-Q4_K_M.gguf qwen-tokenizer-12hz-Q4_K_M.gguf; do
+            curl --fail --location --retry 3 --retry-delay 5 "$base/$f?download=true" --output "/tmp/qwen-models/$f"
+          done
+          cd /tmp/qwen-models
+          sha256sum -c <<'SUMS'
+          4b468ec7b1f62b90ef4ca316c0aa57deadfd54b2cf9651703ea753cedaf04226  qwen-talker-0.6b-base-Q4_K_M.gguf
+          cf3788b4d50aaa665fb6e57c170396aae03a3555fea52d2b5d0cda902d658039  qwen-tokenizer-12hz-Q4_K_M.gguf
+          SUMS
       - name: Enable KVM
         run: |
           echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
@@ -122,9 +143,9 @@ jobs:
           target: default
           arch: x86_64
           ram-size: 4096M
-          disk-size: 2048M
-          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 2048
-          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=2 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log" && adb install -r android/offline/build/outputs/apk/androidTest/debug/offline-debug-androidTest.apk && adb shell am instrument -w com.openvoice.offline.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee -a "$RUNNER_TEMP/offline-test.log" && grep -Eq "OK \\(2 tests\\)" "$RUNNER_TEMP/offline-test.log"'
+          disk-size: 4096M
+          emulator-options: -no-window -gpu swiftshader_indirect -noaudio -no-boot-anim -partition-size 4096
+          script: bash -o pipefail -c 'OFFLINE_TEST_WORDS=2 python3 ci/offline_android_test.py 2>&1 | tee "$RUNNER_TEMP/offline-test.log" && bash ci/provision_qwen.sh && adb install -r android/offline/build/outputs/apk/androidTest/debug/offline-debug-androidTest.apk && adb shell am instrument -w com.openvoice.offline.test/androidx.test.runner.AndroidJUnitRunner 2>&1 | tee -a "$RUNNER_TEMP/offline-test.log" && grep -Eq "OK \\(3 tests\\)" "$RUNNER_TEMP/offline-test.log"'
       - name: Report offline test failure
         if: failure()
         run: |

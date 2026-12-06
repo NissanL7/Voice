@@ -6,6 +6,14 @@ use anyhow::{Context, Result};
 
 static ENGINE: OnceLock<Mutex<Option<Engine>>> = OnceLock::new();
 
+// Drop the cached OpenVoice sessions before loading a large alternative model.
+#[no_mangle]
+pub extern "system" fn Java_com_openvoice_offline_NativeEngine_unload(_env: JNIEnv, _class: JClass) {
+    if let Some(lock) = ENGINE.get() {
+        if let Ok(mut engine) = lock.lock() { *engine = None; }
+    }
+}
+
 const MAX_WORDS: usize = 1000;
 // Limit exceptionally long pasted text as well as the number of words.
 const MAX_CHARS: usize = 12_000;

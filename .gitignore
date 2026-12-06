@@ -18,3 +18,5 @@ studio-data/
 /android/offline/src/main/jniLibs/
 /android/offline/libs/*.aar
 /android/offline/src/androidTest/assets/
+
+/external/qwen3-tts.cpp/

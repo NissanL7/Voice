@@ -30,6 +30,7 @@ import java.util.concurrent.TimeUnit
 object NativeEngine {
     init { System.loadLibrary("openvoice_mobile") }
     @JvmStatic external fun generate(models: String, data: String, ort: String, reference: String, output: String, before: String, selected: String, after: String, speed: Float, pitch: Float): String
+    @JvmStatic external fun unload()
     @JvmStatic external fun convertHindi(models: String, data: String, ort: String, reference: String, work: String, output: String, factors: String): String
 }
 
@@ -43,6 +44,7 @@ class MainActivity : Activity() {
     private lateinit var generate: Button
     private lateinit var modelsButton: Button
     private lateinit var hindiButton: Button
+    private lateinit var qwenButton: Button
     private lateinit var languageChoice: Spinner
     private lateinit var importButton: Button
     private lateinit var playButton: Button
@@ -58,6 +60,11 @@ class MainActivity : Activity() {
     private val modelDir get() = File(filesDir, "models")
     private val textDataDir get() = File(filesDir, "textdata")
     private val hindiDir get() = File(filesDir, "hindi-model/vits-piper-hi_IN-pratham-medium-int8")
+    private val qwenDir get() = File(filesDir, "qwen-models")
+    private val qwenModels = listOf(
+        Model("qwen-talker-0.6b-base-Q4_K_M.gguf", 628905056L, "4b468ec7b1f62b90ef4ca316c0aa57deadfd54b2cf9651703ea753cedaf04226"),
+        Model("qwen-tokenizer-12hz-Q4_K_M.gguf", 254974752L, "cf3788b4d50aaa665fb6e57c170396aae03a3555fea52d2b5d0cda902d658039")
+    )
     private val reference get() = File(filesDir, "reference.wav")
     private val output get() = File(filesDir, "generated.wav")
     private data class Model(val name: String, val size: Long, val sha256: String)
@@ -121,8 +128,10 @@ class MainActivity : Activity() {
         card("01  ·  Models", "One-time downloads. Inference runs locally after setup.")
         modelsButton = button("Download / verify models") { downloadModels() }
         hindiButton = button("Download Hindi model") { downloadHindi() }
+        qwenButton = button("Download Qwen English model") { downloadQwen() }
+        label("Qwen English is experimental, requires an extra ~884 MB download, and may be very slow or run out of memory on this phone. Quality has not yet been compared.")
         label("Main models: ~426 MB. Hindi adds ~21 MB. Hindi model licensing is uncertain; personal, non-commercial testing only.")
-        languageChoice = spinner(listOf("English", "Hindi (experimental)"))
+        languageChoice = spinner(listOf("English", "Hindi (experimental)", "English — Qwen (experimental)"))
         card("02  ·  Reference voice", "Select a clear recording of one person with their permission.")
         importButton = button("Choose reference audio or video") {
             val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
@@ -169,7 +178,7 @@ class MainActivity : Activity() {
             }
         }
         pitchChoice = spinner(listOf("Selected words: normal pitch", "Selected words: higher pitch", "Selected words: lower pitch"))
-        label("Pitch is an audio effect, not emotion. Higher pitch is faster; lower pitch is slower.")
+        label("Pitch is an audio effect, not emotion. Higher pitch is faster; lower pitch is slower. Qwen currently requires normal pitch and 1.0× speed.")
         speedLabel = label("Speed: 1.0×")
         speed = SeekBar(this).apply { max = 15; progress = 5; progressTintList = ColorStateList.valueOf(0xFFAFC3FF.toInt()); thumbTintList = ColorStateList.valueOf(Color.WHITE); container.addView(this); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { speedLabel.text = "Speed: ${String.format(java.util.Locale.US, "%.1f", .5f + p / 10f)}×" }
@@ -200,10 +209,10 @@ class MainActivity : Activity() {
     }
     private fun refresh(message: String) {
         status.text = message
-        modelsButton.isEnabled = !busy; hindiButton.isEnabled = !busy; importButton.isEnabled = !busy
+        modelsButton.isEnabled = !busy; hindiButton.isEnabled = !busy; qwenButton.isEnabled = !busy; importButton.isEnabled = !busy
         generate.isEnabled = !busy && reference.exists()
         playButton.isEnabled = !busy && output.exists(); exportButton.isEnabled = !busy && output.exists()
-        listOf(modelsButton, hindiButton, importButton, generate, playButton, exportButton).forEach { it.alpha = if (it.isEnabled) 1f else 0.45f }
+        listOf(modelsButton, hindiButton, qwenButton, importButton, generate, playButton, exportButton).forEach { it.alpha = if (it.isEnabled) 1f else 0.45f }
     }
     private fun task(message: String, work: () -> String) {
         busy = true; refresh(message)
@@ -247,6 +256,30 @@ class MainActivity : Activity() {
             } finally { temp.delete() }
         }
         prepareData(); verifyAll(); "Models installed and verified. Choose a reference."
+    }
+    private fun validQwen(m: Model): Boolean = File(qwenDir, m.name).let { it.isFile && it.length() == m.size && digest(it) == m.sha256 }
+    private fun downloadQwen() = task("Downloading Qwen English models (~884 MB). Keep the app open…") {
+        qwenDir.mkdirs()
+        for ((i, model) in qwenModels.withIndex()) {
+            if (validQwen(model)) continue
+            val target = File(qwenDir, model.name); val temp = File(qwenDir, model.name + ".part")
+            temp.delete()
+            runOnUiThread { status.text = "Downloading Qwen ${i + 1}/${qwenModels.size}: ${model.name}…" }
+            try {
+                val url = "https://huggingface.co/Serveurperso/Qwen3-TTS-GGUF/resolve/968442208ea86f312b6b67ac8ef0c1b551967e35/${model.name}"
+                http.newCall(Request.Builder().url(url).build()).execute().use { response ->
+                    check(response.isSuccessful) { "Qwen download failed: HTTP ${response.code}" }
+                    val body = response.body ?: error("Empty Qwen download")
+                    body.byteStream().use { source -> temp.outputStream().buffered().use { dest ->
+                        val buffer = ByteArray(65536); var total = 0L
+                        while (true) { val n = source.read(buffer); if (n < 0) break; total += n; check(total <= model.size) { "Unexpected Qwen download size" }; dest.write(buffer, 0, n) }
+                    } }
+                }
+                check(temp.length() == model.size && digest(temp) == model.sha256) { "Qwen model checksum mismatch: ${model.name}" }
+                check(temp.renameTo(target)) { "Could not install Qwen model" }
+            } finally { temp.delete() }
+        }
+        "Qwen English models installed. Choose English — Qwen and test with your voice."
     }
     private fun hindiReady(): Boolean = File(hindiDir, ".complete").isFile &&
         File(hindiDir, "hi_IN-pratham-medium.onnx").isFile && File(hindiDir, "tokens.txt").isFile &&
@@ -374,6 +407,10 @@ class MainActivity : Activity() {
         if (text.codePointCount(0, text.length) > 12000) { refresh("Text must not exceed 12,000 characters."); return }
         val pitch = when (pitchChoice.selectedItemPosition) { 1 -> 1.26f; 2 -> 0.794f; else -> 1f }
         val hindi = languageChoice.selectedItemPosition == 1
+        val qwen = languageChoice.selectedItemPosition == 2
+        if (qwen && (pitch != 1f || speed.progress != 5)) {
+            refresh("Qwen preview currently needs normal pitch and 1.0× speed."); return
+        }
         val raw = input.text.toString()
         if (pitch != 1f && (pitchStart < 0 || pitchEnd <= pitchStart || pitchEnd > raw.length)) {
             refresh("Select and mark a word or phrase before using the pitch effect."); return
@@ -383,11 +420,16 @@ class MainActivity : Activity() {
         val after = if (pitch == 1f) "" else raw.substring(pitchEnd)
         player?.release(); player = null
         task("Loading models and generating on your phone. Keep the app open; long texts can take many minutes…") {
-            verifyAll(); prepareData()
+            if (qwen) check(qwenModels.all { validQwen(it) }) { "Download / verify the Qwen English model first." }
+            else { verifyAll(); prepareData() }
             val temp = File(filesDir, "generated.tmp.wav"); temp.delete()
             try {
                 val ort = File(applicationInfo.nativeLibraryDir, "libonnxruntime.so").absolutePath
-                val error = if (hindi) generateHindi(before, selected, after, speedValue, pitch, ort, temp) else
+                val error = if (qwen) {
+                    NativeEngine.unload()
+                    QwenSynthesis.generate(qwenDir, reference, temp, raw)
+                    ""
+                } else if (hindi) generateHindi(before, selected, after, speedValue, pitch, ort, temp) else
                     NativeEngine.generate(modelDir.absolutePath, textDataDir.absolutePath, ort, reference.absolutePath, temp.absolutePath, before, selected, after, speedValue, pitch)
                 check(error.isEmpty()) { error }
                 check(temp.renameTo(output)) { "Could not save output" }
