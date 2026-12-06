@@ -10,8 +10,8 @@ android {
         minSdk = 26
         targetSdk = 35
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-        versionCode = 3
-        versionName = "0.3.0-experimental"
+        versionCode = 4
+        versionName = "0.4.0-experimental"
         ndk { abiFilters += listOf("arm64-v8a", "x86_64") }
     }
     buildTypes { release { isMinifyEnabled = false } }

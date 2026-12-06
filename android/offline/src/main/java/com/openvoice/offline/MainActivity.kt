@@ -3,6 +3,10 @@ package com.openvoice.offline
 import android.app.Activity
 import android.app.AlertDialog
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.media.MediaPlayer
 import android.text.Editable
 import android.text.TextWatcher
@@ -29,7 +33,7 @@ object NativeEngine {
     @JvmStatic external fun convertHindi(models: String, data: String, ort: String, reference: String, work: String, output: String, factors: String): String
 }
 
-/** English-only offline experiment, deliberately separate from the server-backed app. */
+/** On-device experimental voice studio, separate from the server-backed app. */
 class MainActivity : Activity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val http = OkHttpClient.Builder().callTimeout(30, TimeUnit.MINUTES).build()
@@ -67,33 +71,76 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val root = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(32, 32, 32, 40) }
-        fun label(s: String, size: Float = 16f): TextView = TextView(this).apply { text = s; textSize = size; setPadding(0, 12, 0, 8); root.addView(this) }
-        fun button(s: String, action: () -> Unit): Button = Button(this).apply { text = s; root.addView(this); setOnClickListener { if (!busy) action() } }
-        label("OpenVoice Offline", 26f)
-        label("Experimental • English & Hindi • no server", 16f)
-        label("Download approximately 426 MB of model files once from a third-party GitHub release. Generation then runs on this phone; speed and memory use are unverified. Use only a voice you own or have permission to use.")
+        window.statusBarColor = Color.rgb(12, 18, 44)
+        window.navigationBarColor = Color.rgb(10, 14, 35)
+        val density = resources.displayMetrics.density
+        fun dp(value: Int) = (value * density).toInt()
+        fun glass(fill: Int, stroke: Int, radius: Int = 22) = GradientDrawable().apply {
+            shape = GradientDrawable.RECTANGLE; cornerRadius = dp(radius).toFloat()
+            setColor(fill); setStroke(dp(1), stroke)
+        }
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL; setPadding(dp(18), dp(20), dp(18), dp(36))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.rgb(14, 24, 56), Color.rgb(37, 25, 69), Color.rgb(8, 29, 52)))
+        }
+        var container = root
+        fun card(title: String, subtitle: String? = null) {
+            container = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(dp(18), dp(16), dp(18), dp(18))
+                background = glass(0x383F557E, 0x6AFFFFFF)
+                elevation = dp(4).toFloat()
+                root.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(14) })
+            }
+            TextView(this).apply { text = title; textSize = 19f; setTypeface(null, Typeface.BOLD); setTextColor(Color.WHITE); container.addView(this) }
+            if (subtitle != null) TextView(this).apply { text = subtitle; textSize = 13f; setTextColor(0xFFD4DDF0.toInt()); setPadding(0, dp(5), 0, dp(5)); container.addView(this) }
+        }
+        fun label(s: String, size: Float = 14f): TextView = TextView(this).apply {
+            text = s; textSize = size; setTextColor(0xFFE1E9F9.toInt()); setPadding(0, dp(8), 0, dp(7)); container.addView(this)
+        }
+        fun button(s: String, action: () -> Unit): Button = Button(this).apply {
+            text = s; isAllCaps = false; textSize = 14f; setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD)
+            backgroundTintList = null; background = glass(0x8C617BD4.toInt(), 0x80FFFFFF.toInt(), 16)
+            minHeight = dp(48); setPadding(dp(14), dp(8), dp(14), dp(8))
+            container.addView(this, LinearLayout.LayoutParams(-1, -2).apply { topMargin = dp(8) })
+            setOnClickListener { if (!busy) action() }
+        }
+        fun spinner(items: List<String>): Spinner = Spinner(this).apply {
+            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, items)
+            // The framework spinner row uses dark text; keep a light translucent surface for contrast.
+            background = glass(0xE6F1F4FF.toInt(), 0x9AFFFFFF.toInt(), 14)
+            setPadding(dp(12), dp(7), dp(12), dp(7))
+            container.addView(this, LinearLayout.LayoutParams(-1, dp(48)).apply { topMargin = dp(8) })
+        }
+        label("OPENVOICE  /  ON DEVICE", 12f).apply { setTextColor(0xFFAACDFF.toInt()); letterSpacing = .12f }
+        label("OpenVoice Offline", 28f).apply { setTextColor(Color.WHITE); setTypeface(null, Typeface.BOLD) }
+        label("Your voice studio, privately on your phone.", 15f)
+        card("Studio status", "Experimental • English & Hindi • no server")
         status = label("Checking model files…")
+        card("01  ·  Models", "One-time downloads. Inference runs locally after setup.")
         modelsButton = button("Download / verify models") { downloadModels() }
         hindiButton = button("Download Hindi model") { downloadHindi() }
-        label("Hindi uses an extra ~21 MB model download. Its dataset is marked non-commercial; model and output licensing is not fully clear. Test for personal use only pending license review.")
-        languageChoice = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item, listOf("English", "Hindi (experimental)"))
-            root.addView(this)
-        }
-        importButton = button("Choose reference WAV") {
-            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply { type = "audio/*"; addCategory(Intent.CATEGORY_OPENABLE) }
+        label("Main models: ~426 MB. Hindi adds ~21 MB. Hindi model licensing is uncertain; personal, non-commercial testing only.")
+        languageChoice = spinner(listOf("English", "Hindi (experimental)"))
+        card("02  ·  Reference voice", "Select a clear recording of one person with their permission.")
+        importButton = button("Choose reference audio or video") {
+            val intent = Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                type = "*/*"; putExtra(Intent.EXTRA_MIME_TYPES, arrayOf("audio/*", "video/mp4")); addCategory(Intent.CATEGORY_OPENABLE)
+            }
             startActivityForResult(intent, 10)
         }
-        label("Reference must be a clear 6–60 second uncompressed WAV. MP3 and M4A are not supported in this preview.")
-        consent = CheckBox(this).apply { text = "I own this voice or have explicit permission to use it."; root.addView(this) }
+        label("MP3, MP4 (audio track), or WAV • converted to WAV automatically. The first 60 seconds are kept; at least 6 seconds of audible audio are needed.")
+        consent = CheckBox(this).apply { text = "I own this voice or have explicit permission to use it."; setTextColor(Color.WHITE); buttonTintList = ColorStateList.valueOf(0xFFB7C7FF.toInt()); container.addView(this) }
+        card("03  ·  Create", "Write what you want your voice to say.")
         input = EditText(this).apply {
             hint = "Enter text (up to 1,000 words)"
+            setTextColor(Color.WHITE); setHintTextColor(0xFFB9C5DD.toInt())
+            background = glass(0x3C101B37, 0x55FFFFFF, 16); setPadding(dp(14), dp(12), dp(14), dp(12))
             gravity = Gravity.TOP or Gravity.START
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
             isVerticalScrollBarEnabled = true
-            val height = (144 * resources.displayMetrics.density).toInt()
-            root.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, height))
+            container.addView(this, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(144)).apply { topMargin = dp(8) })
         }
         val counter = label("0 / 1,000 words • maximum 12,000 characters")
         input.addTextChangedListener(object : TextWatcher {
@@ -106,6 +153,7 @@ class MainActivity : Activity() {
             }
             override fun afterTextChanged(s: Editable?) {}
         })
+        card("04  ·  Fine tune", "Highlight a phrase to adjust its pitch.")
         pitchLabel = label("No words marked for pitch.")
         button("Mark selected words for pitch") {
             val a = minOf(input.selectionStart, input.selectionEnd)
@@ -120,17 +168,14 @@ class MainActivity : Activity() {
                 pitchLabel.text = "Marked ${b - a} characters for pitch. Editing the text clears the selection."
             }
         }
-        pitchChoice = Spinner(this).apply {
-            adapter = ArrayAdapter(this@MainActivity, android.R.layout.simple_spinner_dropdown_item,
-                listOf("Selected words: normal pitch", "Selected words: higher pitch", "Selected words: lower pitch"))
-            root.addView(this)
-        }
-        label("Pitch is an audio effect, not emotion. Higher pitch also makes the marked phrase faster; lower pitch makes it slower.")
+        pitchChoice = spinner(listOf("Selected words: normal pitch", "Selected words: higher pitch", "Selected words: lower pitch"))
+        label("Pitch is an audio effect, not emotion. Higher pitch is faster; lower pitch is slower.")
         speedLabel = label("Speed: 1.0×")
-        speed = SeekBar(this).apply { max = 15; progress = 5; root.addView(this); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+        speed = SeekBar(this).apply { max = 15; progress = 5; progressTintList = ColorStateList.valueOf(0xFFAFC3FF.toInt()); thumbTintList = ColorStateList.valueOf(Color.WHITE); container.addView(this); setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(s: SeekBar?, p: Int, fromUser: Boolean) { speedLabel.text = "Speed: ${String.format(java.util.Locale.US, "%.1f", .5f + p / 10f)}×" }
             override fun onStartTrackingTouch(s: SeekBar?) {} ; override fun onStopTrackingTouch(s: SeekBar?) {}
         }) }
+        card("05  ·  Output", "Generate, listen, and export your AI audio.")
         generate = button("Generate on phone") { generateAudio() }
         playButton = button("Play last output") { play() }
         exportButton = button("Export last output") {
@@ -150,6 +195,7 @@ class MainActivity : Activity() {
         modelsButton.isEnabled = !busy; hindiButton.isEnabled = !busy; importButton.isEnabled = !busy
         generate.isEnabled = !busy && reference.exists()
         playButton.isEnabled = !busy && output.exists(); exportButton.isEnabled = !busy && output.exists()
+        listOf(modelsButton, hindiButton, importButton, generate, playButton, exportButton).forEach { it.alpha = if (it.isEnabled) 1f else 0.45f }
     }
     private fun task(message: String, work: () -> String) {
         busy = true; refresh(message)
@@ -287,16 +333,13 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, result)
         val uri = result?.data ?: return
         if (resultCode != RESULT_OK) return
-        if (requestCode == 10) task("Importing reference…") {
-            val temp = File(filesDir, "reference.tmp")
-            try {
-                contentResolver.openInputStream(uri)?.use { input -> temp.outputStream().use { out ->
-                    val buffer = ByteArray(65536); var total = 0L
-                    while (true) { val n = input.read(buffer); if (n < 0) break; total += n; check(total <= 20 * 1024 * 1024) { "Reference exceeds 20 MB" }; out.write(buffer, 0, n) }
-                } } ?: error("Unable to open file")
-                check(temp.renameTo(reference)) { "Could not save reference" }
-                "Reference imported. Confirm permission and enter English text."
-            } finally { temp.delete() }
+        if (requestCode == 10) {
+            consent.isChecked = false
+            task("Converting reference on your phone…") {
+                val result = ReferenceImporter.import(this, uri, reference)
+                val length = String.format(java.util.Locale.US, "%.1f", result.seconds)
+                "Reference ready: $length seconds converted to WAV${if (result.trimmed) " (trimmed to the first 60 seconds)" else ""}. Confirm permission."
+            }
         }
         if (requestCode == 11) task("Exporting WAV…") {
             contentResolver.openOutputStream(uri)?.use { out -> output.inputStream().use { it.copyTo(out) } } ?: error("Unable to save")

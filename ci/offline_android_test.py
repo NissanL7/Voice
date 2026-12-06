@@ -32,10 +32,10 @@ def tap(node):
 
 def scroll(): adb('shell','input','swipe','300','500','300','200','500')
 def scroll_top():
-    for _ in range(7): adb('shell','input','swipe','300','200','300','520','400')
+    for _ in range(18): adb('shell','input','swipe','300','200','300','520','400')
 
 def find_scroll(text):
-    for _ in range(8):
+    for _ in range(18):
         try: return find(text, timeout=2)
         except AssertionError: scroll()
     return find(text, timeout=10)
