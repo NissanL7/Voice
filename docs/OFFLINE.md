@@ -26,4 +26,6 @@ The English ONNX model files come from the third-party `models-v1` release of `u
 
 ## Interface and reference import update
 
+This update has been source-compiled with local stubs, but its Android APK build and MP3/MP4 instrumented tests have not yet run: GitHub Actions was blocked by an account billing/spending-limit issue. Do not treat the previous published APK as containing these changes.
+
 The interface uses translucent gradient cards for a liquid-glass-inspired style; it is a visual effect rather than system background blur. Import copies the selected file to private temporary storage, extracts the first audio track, and converts to a mono 16-bit WAV at the decoded sample rate, capped to 60 seconds. Temporary source and conversion files are removed after completion or error; the existing reference is replaced only after a successful conversion. Very long files retain the first minute, so choose a file whose beginning has clear speech. Consent must be checked again for a newly selected reference.

@@ -57,7 +57,7 @@ jobs:
           set -euo pipefail
           mkdir -p android/offline/src/androidTest/assets
           d=android/offline/src/androidTest/assets
-          cp ci/offline_reference.wav "$d/reference.wav"
+          ffmpeg -hide_banner -loglevel error -y -i ci/offline_reference.wav -c:a pcm_s16le "$d/reference.wav"
           ffmpeg -hide_banner -loglevel error -y -i ci/offline_reference.wav -ar 44100 -ac 2 -codec:a libmp3lame "$d/reference.mp3"
           ffmpeg -hide_banner -loglevel error -y -stream_loop -1 -i ci/offline_reference.wav -f lavfi -i color=c=black:s=160x120:r=5 -t 65 -map 1:v -map 0:a -codec:v mpeg4 -codec:a aac -shortest "$d/long-video.mp4"
           ffmpeg -hide_banner -loglevel error -y -i ci/offline_reference.wav -t 3 -codec:a libmp3lame "$d/short.mp3"
