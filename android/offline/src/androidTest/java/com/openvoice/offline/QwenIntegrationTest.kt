@@ -44,7 +44,7 @@ class QwenIntegrationTest {
                 val output = File(activity.filesDir, "generated.wav").readBytes()
                 assertTrue(output.size > 10000 && String(output, 0, 4) == "RIFF")
                 assertTrue(output.drop(44).any { it.toInt() != 0 })
-                assertFalse(File(activity.filesDir, "qwen-reference.tmp").exists())
+                assertFalse(File(activity.filesDir, "qwen-reference.tmp.json").exists())
                 views(activity.window.decorView).filterIsInstance<Button>().first { it.text.toString().equals("Play last output", true) }.performClick()
             }
             waitFor(scenario, "Playing generated audio.", 60_000)

@@ -10,7 +10,7 @@ internal object QwenSynthesis {
     fun generate(modelDir: File, reference: File, output: File, text: String) {
         require(text.isNotBlank()) { "Enter English text." }
         require(!text.contains('\u0000') && text.codePoints().allMatch { it <= 0xffff }) { "Qwen preview does not support emoji or NUL characters." }
-        val embedding = File(output.parentFile, "qwen-reference.tmp")
+        val embedding = File(output.parentFile, "qwen-reference.tmp.json")
         embedding.delete()
         try {
             QwenEngine().use { qwen ->
